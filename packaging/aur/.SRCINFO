@@ -35,6 +35,6 @@ pkgbase = kstore
 	options = !strip
 	options = !debug
 	source = kstore-6.0.0.tar.gz::https://github.com/RedPands2221/kstore/archive/refs/tags/v6.0.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = 05eb8e685c84fe5ce6e4e931f209ca1a0d5e769537c218087ed7b7d4113c6c1b
 
 pkgname = kstore
