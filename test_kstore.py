@@ -36,6 +36,12 @@ class TestKStore(unittest.TestCase):
             self.assertIn("antigravity-cli", cols[cid])
             self.assertIn("antigravity-ide", cols[cid])
 
+    def test_minecraft_launchers_in_collections(self):
+        cols = {c["id"]: {x["id"] for x in c["items"]} for c in kstore.cmd_collections()}
+        self.assertIn("minecraft", cols)
+        for pkg in ("prismlauncher", "modrinth-app", "minecraft-launcher", "atlauncher-bin", "multimc-bin", "gdlauncher-carbon-bin", "xmclauncher-bin"):
+            self.assertIn(pkg, cols["minecraft"])
+
     def test_terminal_command(self):
         cmd = kstore.terminal_command("/usr/bin/htop")
         if cmd is not None:

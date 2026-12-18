@@ -1023,12 +1023,39 @@ EXTRA_ARCH_CATALOG = [
          icon_name="antigravity", cats=["development", "science"], developer="Google", rank=15),
     dict(id="antigravity-cli", name="Antigravity CLI", summary="Towarzyszące narzędzie CLI dla Google Antigravity (agy)",
          icon_name="antigravity", cats=["development", "science"], developer="Google", rank=30),
+    dict(id="prismlauncher", name="Prism Launcher", summary="Wieloinstancjowy launcher Minecraft open-source (Fabric, Forge, NeoForge, Modrinth, CurseForge)",
+         icon_name="org.prismlauncher.PrismLauncher", cats=["games"], developer="Prism Launcher", rank=40),
+    dict(id="modrinth-app", name="Modrinth App", summary="Nowoczesny launcher Minecraft do modów i paczek modów Modrinth",
+         icon_name="modrinth", cats=["games"], developer="Modrinth", rank=42),
 ]
 
 EXTRA_AUR_CATALOG = [
     dict(id="antigravity-ide", name="Antigravity IDE", summary="Agentowe środowisko programistyczne Google (IDE)",
          icon_name="antigravity", cats=["development", "science"], developer="Google", rank=45),
+    dict(id="minecraft-launcher", name="Minecraft Launcher", summary="Oficjalny launcher Minecraft od Mojang / Microsoft",
+         icon_name="minecraft-launcher", cats=["games"], developer="Mojang Studios", rank=48),
+    dict(id="atlauncher-bin", name="ATLauncher", summary="Launcher Minecraft z wbudowaną instalacją paczek modów",
+         icon_name="atlauncher", cats=["games"], developer="ATLauncher", rank=52),
+    dict(id="multimc-bin", name="MultiMC", summary="Lekki launcher open-source do zarządzania wieloma instancjami Minecraft",
+         icon_name="multimc", cats=["games"], developer="MultiMC", rank=55),
+    dict(id="gdlauncher-carbon-bin", name="GDLauncher Carbon", summary="Launcher Minecraft z nowoczesnym interfejsem i obsługą modpacków",
+         icon_name="gdlauncher", cats=["games"], developer="GorillaDevs", rank=58),
+    dict(id="xmclauncher-bin", name="X Minecraft Launcher", summary="Nowoczesny launcher open-source (zgodny z EULA Mojang, konto Microsoft)",
+         icon_name="minecraft", cats=["games"], developer="Voxelum", rank=60),
 ]
+
+ICON_OVERRIDES = {
+    "antigravity": "antigravity",
+    "antigravity-cli": "antigravity",
+    "antigravity-ide": "antigravity",
+    "prismlauncher": "org.prismlauncher.PrismLauncher",
+    "modrinth-app": "modrinth",
+    "atlauncher-bin": "atlauncher",
+    "minecraft-launcher": "minecraft-launcher",
+    "multimc-bin": "multimc",
+    "gdlauncher-carbon-bin": "gdlauncher",
+    "xmclauncher-bin": "minecraft",
+}
 
 
 def cmd_catalog():
@@ -2051,7 +2078,7 @@ ARCH_PICKS = [
     "libreoffice-fresh", "obsidian", "evince", "okular", "calibre", "zathura", "anki",
     # Gry i emulacja
     "steam", "lutris", "gamemode", "mangohud", "gamescope", "wine", "winetricks", "goverlay",
-    "retroarch", "prismlauncher", "godot",
+    "retroarch", "prismlauncher", "modrinth-app", "godot",
     # Programowanie i CLI
     "neovim", "helix", "git", "lazygit", "github-cli", "ripgrep", "fd", "bat", "fzf", "jq", "eza", "zoxide",
     "starship", "tmux", "yazi", "docker", "podman", "python", "go", "rust", "cmake", "clang",
@@ -2167,6 +2194,21 @@ COLLECTIONS = [
         ],
     },
     {
+        "id": "minecraft",
+        "title": "Launchery Minecraft",
+        "subtitle": "Oficjalne i open-source launchery Minecraft (wymagają konta Microsoft z licencją)",
+        "icon": "deployed_code",
+        "packages": [
+            ("arch", "prismlauncher", "Prism Launcher"),
+            ("arch", "modrinth-app", "Modrinth App"),
+            ("aur", "minecraft-launcher", "Minecraft Launcher"),
+            ("aur", "atlauncher-bin", "ATLauncher"),
+            ("aur", "multimc-bin", "MultiMC"),
+            ("aur", "gdlauncher-carbon-bin", "GDLauncher Carbon"),
+            ("aur", "xmclauncher-bin", "X Minecraft Launcher"),
+        ],
+    },
+    {
         "id": "ai",
         "title": "AI i Nauka",
         "subtitle": "Lokalne modele LLM, Python, notatki i środowiska obliczeniowe",
@@ -2213,13 +2255,12 @@ def cmd_collections():
             installed = (pid in inst_f) if src == "flatpak" else (pid in inst_p)
             if installed:
                 inst_cnt += 1
+            icon_name = ICON_OVERRIDES.get(pid, "antigravity" if pid.startswith("antigravity") else pid)
             if src == "arch" and pid in arch_info:
                 pi = arch_info[pid]
-                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 pkgs.append(item("arch", pid, label, pi.get("Description", ""), pi.get("Version", ""),
                                  icon_name=icon_name, installed=installed, repo=pi.get("Repository", "")))
             elif src == "arch":
-                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 if installed:
                     pkgs.append(item("arch", pid, label, "", "", icon_name=icon_name, installed=True))
                 elif pid in aur_cache:
@@ -2231,7 +2272,6 @@ def cmd_collections():
                                      icon_name=icon_name, installed=False))
             elif src == "aur":
                 a = aur_cache.get(pid, {})
-                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 pkgs.append(item("aur", pid, label, a.get("summary", ""), a.get("version", ""),
                                  icon_name=icon_name, installed=installed, votes=a.get("votes", 0)))
         out_cols.append(dict(id=col["id"], title=col["title"], subtitle=col["subtitle"],
