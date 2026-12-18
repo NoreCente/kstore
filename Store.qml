@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "6.0.0"
+    readonly property string version: "6.0.1"
     readonly property string home: Quickshell.env("HOME")
     // katalog programu (działa zarówno lokalnie, jak i z pakietu /usr/share/kstore)
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")

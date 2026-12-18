@@ -26,7 +26,15 @@ class TestKStore(unittest.TestCase):
         self.assertIn("games", kstore.categorize_aur("heroic-games-launcher-bin", "Epic and GOG game launcher"))
         self.assertIn("internet", kstore.categorize_aur("zen-browser-bin", "Firefox based web browser"))
         self.assertIn("development", kstore.categorize_aur("vscodium-bin", "Open source IDE editor"))
+        self.assertIn("development", kstore.categorize_aur("antigravity-ide", "Google agentic platform"))
         self.assertEqual(kstore.categorize_aur("misc-thing", "something random"), ["utility"])
+
+    def test_antigravity_in_collections(self):
+        cols = {c["id"]: {x["id"] for x in c["items"]} for c in kstore.cmd_collections()}
+        for cid in ("dev", "ai"):
+            self.assertIn("antigravity", cols[cid])
+            self.assertIn("antigravity-cli", cols[cid])
+            self.assertIn("antigravity-ide", cols[cid])
 
     def test_terminal_command(self):
         cmd = kstore.terminal_command("/usr/bin/htop")

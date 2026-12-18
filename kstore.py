@@ -28,7 +28,7 @@ DESKTOP_DIR = os.path.join(DATA_HOME, "applications")
 ICON_DIR = os.path.join(DATA_HOME, "icons/kstore")
 FEED_URL = "https://appimage.github.io/feed.json"
 APPIMAGE_DB_URL = "https://appimage.github.io/database/"
-UA = "kstore/6.0.0"
+UA = "kstore/6.0.1"
 SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore", "settings.json")
 BACKUP_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore")
 LIMIT = 60
@@ -979,7 +979,7 @@ def arch_popularity():
 
 AUR_CAT_RULES = [
     ("games", re.compile(r"\b(game|gaming|steam|proton|lutris|heroic|wine|minecraft|launcher|emulator|retro|fps|rpg|chess|tetris|godot|roblox|sober|vinegar|mangohud|gamescope|gamemode)\b", re.I)),
-    ("development", re.compile(r"\b(ide|editor|compiler|sdk|git|debug|programming|developer|python|rust|golang|node|npm|docker|kubernetes|neovim|vim|vscode|vscodium|zed|cursor|claude|copilot|api|postman|bruno|database|sql|terminal|shell|lsp|clang|cmake|dev)\b", re.I)),
+    ("development", re.compile(r"\b(ide|editor|compiler|sdk|git|debug|programming|developer|agentic|antigravity|agy|python|rust|golang|node|npm|docker|kubernetes|neovim|vim|vscode|vscodium|zed|cursor|claude|copilot|api|postman|bruno|database|sql|terminal|shell|lsp|clang|cmake|dev)\b", re.I)),
     ("graphics", re.compile(r"\b(image|photo|paint|draw|svg|vector|3d|cad|blender|gimp|krita|inkscape|design|figma|screenshot|color|palette|upscale|model|render|raw|exif|font)\b", re.I)),
     ("multimedia", re.compile(r"\b(video|audio|music|player|mp3|flac|stream|podcast|radio|spotify|youtube|ffmpeg|obs|record|editor|daw|synth|codec|subtitle|plex|jellyfin|stremio|tv|media|sound|pipewire|pulse)\b", re.I)),
     ("internet", re.compile(r"\b(browser|web|http|vpn|proxy|torrent|mail|email|chat|discord|slack|telegram|signal|matrix|irc|ssh|ftp|sync|cloud|drive|dns|network|wifi|bluetooth|vesktop|equibop|zen-browser|chrome|brave|firefox|vivaldi|floorp|opera|arc)\b", re.I)),
@@ -1016,11 +1016,25 @@ def catalog_aur(top=5000):
     return cached("cat-aur-v2.json", 24 * 3600, fetch)
 
 
+EXTRA_ARCH_CATALOG = [
+    dict(id="antigravity", name="Antigravity", summary="Google Antigravity 2.0 – wieloagentowa platforma programistyczna",
+         icon_name="antigravity", cats=["development", "science"], developer="Google", rank=15),
+    dict(id="antigravity-cli", name="Antigravity CLI", summary="Towarzyszące narzędzie CLI dla Google Antigravity (agy)",
+         icon_name="antigravity", cats=["development", "science"], developer="Google", rank=30),
+]
+
+EXTRA_AUR_CATALOG = [
+    dict(id="antigravity-ide", name="Antigravity IDE", summary="Agentowe środowisko programistyczne Google (IDE)",
+         icon_name="antigravity", cats=["development", "science"], developer="Google", rank=45),
+]
+
+
 def cmd_catalog():
     inst_p = pacman_installed()
     inst_f = flatpak_installed()
     db = db_load()
     res, errors = [], {}
+    seen_arch, seen_aur = set(), set()
     try:
         for i, a in enumerate(catalog_flathub()):
             res.append(item("flatpak", a["id"], a["name"], a["summary"], "", a["icon"], installed=a["id"] in inst_f,
@@ -1038,11 +1052,36 @@ def cmd_catalog():
             pop.pop(dep, None)
         arch.sort(key=lambda a: (-(pop.get(a["id"]) or 0), a["name"].lower()))
         for i, a in enumerate(arch):
+            seen_arch.add(a["id"])
             res.append(item("arch", a["id"], a["name"], a["summary"], "", a["icon"], icon_name=a["id"],
                             installed=a["id"] in inst_p, cats=a["cats"], repo=a["repo"], rank=i,
                             appid=re.sub(r"\.desktop$", "", a.get("appid") or "")))
     except Exception as e:
         errors["arch"] = str(e)
+    # Pakiety z repozytoriów spoza archlinux-appstream-data (np. CachyOS: antigravity, antigravity-cli)
+    extra_ids = [e["id"] for e in EXTRA_ARCH_CATALOG if e["id"] not in seen_arch]
+    extra_info = {}
+    if extra_ids:
+        _, eo, _ = run(["pacman", "-Si"] + extra_ids, timeout=20)
+        for p in parse_pacman_info(eo):
+            if p.get("Name"):
+                extra_info[p["Name"]] = p
+    for e in EXTRA_ARCH_CATALOG:
+        eid = e["id"]
+        if eid in seen_arch:
+            continue
+        if eid in extra_info:
+            pi = extra_info[eid]
+            seen_arch.add(eid)
+            res.append(item("arch", eid, e["name"], e["summary"] or pi.get("Description", ""),
+                            pi.get("Version", ""), "", icon_name=e["icon_name"],
+                            installed=eid in inst_p, cats=e["cats"], repo=pi.get("Repository", ""),
+                            developer=e["developer"], rank=e["rank"], appid=eid))
+        else:
+            seen_aur.add(eid)
+            res.append(item("aur", eid, e["name"], e["summary"], "", "", icon_name=e["icon_name"],
+                            installed=eid in inst_p, cats=e["cats"],
+                            developer=e["developer"], rank=e["rank"]))
     try:
         f = feed()
         # AppImageHub nie ma statystyk – bierzemy popularność tej samej aplikacji z Flathub (po nazwie)
@@ -1069,11 +1108,19 @@ def cmd_catalog():
         errors["github"] = str(e)
     try:
         for i, a in enumerate(catalog_aur()):
+            if a["id"] in seen_aur:
+                continue
+            seen_aur.add(a["id"])
             res.append(item("aur", a["id"], a["name"], a["summary"], a["version"], icon_name=a["id"],
                             installed=a["id"] in inst_p, cats=categorize_aur(a["name"], a["summary"]),
                             votes=a["votes"], pop=a.get("pop", 0), rank=i))
     except Exception as e:
         errors["aur"] = str(e)
+    for e in EXTRA_AUR_CATALOG:
+        if e["id"] not in seen_aur:
+            res.append(item("aur", e["id"], e["name"], e["summary"], "", "", icon_name=e["icon_name"],
+                            installed=e["id"] in inst_p, cats=e["cats"],
+                            developer=e["developer"], rank=e["rank"]))
     return dict(items=res, errors=errors)
 
 
@@ -2009,7 +2056,7 @@ ARCH_PICKS = [
     # System, bezpieczeństwo i Wayland/Hyprland
     "btop", "fastfetch", "htop", "keepassxc", "timeshift", "gparted", "baobab", "gnome-boxes", "virt-manager",
     "kitty", "alacritty", "foot", "waybar", "hyprlock", "hypridle", "grim", "slurp", "wl-clipboard", "cliphist",
-    "swaync", "nwg-look", "ollama",
+    "swaync", "nwg-look", "ollama", "antigravity", "antigravity-cli",
 ]
 
 COLLECTIONS = [
@@ -2053,6 +2100,9 @@ COLLECTIONS = [
             ("arch", "btop", "btop"),
             ("arch", "starship", "Starship"),
             ("arch", "docker", "Docker"),
+            ("arch", "antigravity", "Antigravity"),
+            ("arch", "antigravity-cli", "Antigravity CLI"),
+            ("aur", "antigravity-ide", "Antigravity IDE"),
             ("aur", "vscodium-bin", "VSCodium"),
         ],
     },
@@ -2120,6 +2170,9 @@ COLLECTIONS = [
         "subtitle": "Lokalne modele LLM, Python, notatki i środowiska obliczeniowe",
         "icon": "smart_toy",
         "packages": [
+            ("arch", "antigravity", "Antigravity"),
+            ("arch", "antigravity-cli", "Antigravity CLI"),
+            ("aur", "antigravity-ide", "Antigravity IDE"),
             ("arch", "ollama", "Ollama"),
             ("arch", "python", "Python"),
             ("arch", "obsidian", "Obsidian"),
@@ -2159,20 +2212,25 @@ def cmd_collections():
                 inst_cnt += 1
             if src == "arch" and pid in arch_info:
                 pi = arch_info[pid]
+                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 pkgs.append(item("arch", pid, label, pi.get("Description", ""), pi.get("Version", ""),
-                                 icon_name=pid, installed=installed, repo=pi.get("Repository", "")))
+                                 icon_name=icon_name, installed=installed, repo=pi.get("Repository", "")))
             elif src == "arch":
-                # Pakiet może być dostępny np. tylko jako zainstalowany albo pod inną nazwą w AUR.
+                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 if installed:
-                    pkgs.append(item("arch", pid, label, "", "", icon_name=pid, installed=True))
+                    pkgs.append(item("arch", pid, label, "", "", icon_name=icon_name, installed=True))
                 elif pid in aur_cache:
                     a = aur_cache[pid]
                     pkgs.append(item("aur", pid, label, a.get("summary", ""), a.get("version", ""),
-                                     icon_name=pid, installed=False, votes=a.get("votes", 0)))
+                                     icon_name=icon_name, installed=False, votes=a.get("votes", 0)))
+                elif pid.startswith("antigravity"):
+                    pkgs.append(item("aur", pid, label, "Google Antigravity (AUR)", "",
+                                     icon_name=icon_name, installed=False))
             elif src == "aur":
                 a = aur_cache.get(pid, {})
+                icon_name = "antigravity" if pid.startswith("antigravity") else pid
                 pkgs.append(item("aur", pid, label, a.get("summary", ""), a.get("version", ""),
-                                 icon_name=pid, installed=installed, votes=a.get("votes", 0)))
+                                 icon_name=icon_name, installed=installed, votes=a.get("votes", 0)))
         out_cols.append(dict(id=col["id"], title=col["title"], subtitle=col["subtitle"],
                              icon=col["icon"], installedCount=inst_cnt, totalCount=len(pkgs), items=pkgs))
     return out_cols
@@ -2190,7 +2248,7 @@ def cmd_backup_export(path=""):
     apps_local = sorted(k for k in db.keys())
     data = {
         "app": "KStore",
-        "version": "6.0.0",
+        "version": "6.0.1",
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "arch": arch_pkgs,
         "aur": aur_pkgs,
