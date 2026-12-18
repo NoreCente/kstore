@@ -65,7 +65,7 @@ Flickable {
                     }
                     SText {
                         width: parent.width
-                        text: "Wklej link albo właściciel/repozytorium – AppStore wybierze najlepszy plik z najnowszego wydania (pakiet Arch → AppImage → Flatpak → .deb → .rpm → archiwum → .exe)."
+                        text: "Wklej link albo właściciel/repozytorium – KStore wybierze najlepszy plik z najnowszego wydania (pakiet Arch → AppImage → Flatpak → .deb → .rpm → archiwum → .exe)."
                         wrapMode: Text.WordWrap; font.pixelSize: 12; color: parent.parent.fg; opacity: 0.8
                     }
                     Rectangle {

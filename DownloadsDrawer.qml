@@ -35,6 +35,12 @@ Item {
             SText { text: "Pobieranie i instalacje"; font.pixelSize: 20; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
             Row {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                Btn {
+                    kind: "text"; icon: "cancel"; text: "Anuluj kolejkę"; pad: 10
+                    visible: Store.tasks.filter(t => t.status === "queued").length >= 2
+                    onClicked: Store.cancelQueued()
+                }
                 Btn { kind: "text"; icon: "clear_all"; text: "Wyczyść"; pad: 10; visible: Store.tasks.length > Store.activeTasks.length; onClicked: Store.clearFinished() }
                 Btn { kind: "text"; icon: "close"; pad: 8; onClicked: Store.downloadsOpen = false }
             }
@@ -53,10 +59,19 @@ Item {
                 required property var modelData
                 readonly property var t: modelData
                 readonly property bool active: t.status === "queued" || t.status === "running"
+                readonly property bool hasLog: (t.log?.length ?? 0) > 0
+                property bool expanded: false
                 width: list.width
-                height: col.implicitHeight + 24
+                height: rowTop.implicitHeight + (expanded && hasLog ? logBox.implicitHeight + 10 : 0) + 24
                 radius: Store.r(18)
                 color: active ? Store.colLayer2 : Qt.alpha(Store.colLayer2, 0.55)
+                Behavior on height { NumberAnimation { duration: Store.dur(180) } }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: row.hasLog
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: row.expanded = !row.expanded
+                }
                 Row {
                     id: rowTop
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
@@ -125,6 +140,23 @@ Item {
                         pad: 8
                         anchors.verticalCenter: parent.verticalCenter
                         onClicked: canCancel ? Store.cancel(row.t) : Store.retry(row.t)
+                    }
+                }
+                Rectangle {
+                    id: logBox
+                    visible: row.expanded && row.hasLog
+                    anchors { left: parent.left; right: parent.right; top: rowTop.bottom; margins: 12; topMargin: 10 }
+                    implicitHeight: logTxt.implicitHeight + 16
+                    radius: Store.r(12)
+                    color: Store.colLayer1
+                    SText {
+                        id: logTxt
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+                        text: (row.t.log ?? []).slice(-10).join("\n")
+                        font.pixelSize: 11
+                        font.family: "monospace"
+                        color: Store.colSubtext
+                        wrapMode: Text.WrapAnywhere
                     }
                 }
             }

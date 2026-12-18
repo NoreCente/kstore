@@ -11,10 +11,11 @@ Item {
     readonly property var tabs: [
         ["home", "explore", "Odkrywaj"],
         ["catalog", "grid_view", "Przeglądaj"],
+        ["collections", "inventory_2", "Zestawy"],
         ["games", "sports_esports", "Gry"],
         ["installed", "apps", "Biblioteka"],
         ["updates", "system_update_alt", "Aktualizacje"]]
-    readonly property string activeTab: Store.page === "search" ? Store.backPage : (Store.page === "files" || Store.page === "cleanup") ? "installed" : Store.page
+    readonly property string activeTab: Store.page === "search" ? Store.backPage : (Store.page === "files" || Store.page === "cleanup" || Store.page === "favorites") ? "installed" : Store.page
 
     // przeciąganie okna za pusty pasek
     MouseArea {
@@ -45,7 +46,7 @@ Item {
         Column {
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.width > 1150
-            SText { text: "AppStore"; font.pixelSize: 18; font.weight: Font.Bold }
+            SText { text: "KStore"; font.pixelSize: 18; font.weight: Font.Bold }
             SText { text: Store.apps.length.toLocaleString(Qt.locale("pl_PL"), "f", 0) + " aplikacji"; font.pixelSize: 11; color: Store.colSubtext }
         }
     }

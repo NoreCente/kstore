@@ -1,5 +1,5 @@
 #!/bin/sh
-# Instalator KStore (AppStore dla Arch Linux / CachyOS + Quickshell).
+# Instalator KStore dla Arch Linux / CachyOS + Quickshell.
 # Użycie:
 #   curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh -s -- --source
@@ -96,7 +96,7 @@ for a in data.get("assets", []):
             fi
             run_tty sudo pacman -U --needed "$TMP/$PKG_NAME"
             cleanup_stale_local_links
-            printf '\nGotowe! Uruchom: kstore  (lub: appstore)\n'
+            printf '\nGotowe! Uruchom: kstore\n'
             return 0
         fi
         printf 'Brak gotowego pakietu dla %s – buduję ze źródeł (git + makepkg).\n' "$ARCH"
@@ -108,7 +108,7 @@ for a in data.get("assets", []):
     cd "$TMP/kstore/packaging"
     run_tty makepkg -si
     cleanup_stale_local_links
-    printf '\nGotowe! Uruchom: kstore  (lub: appstore)\n'
+    printf '\nGotowe! Uruchom: kstore\n'
 }
 
 main "$@"

@@ -80,13 +80,19 @@ Item {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 10
                         Chip {
+                            text: "Zweryfikowane"
+                            icon: "verified"
+                            checked: Store.onlyVerified
+                            onClicked: Store.set("onlyVerified", !Store.onlyVerified)
+                        }
+                        Chip {
                             text: "Ukryj zainstalowane"
                             icon: "visibility_off"
                             checked: Store.hideInstalled
                             onClicked: Store.set("hideInstalled", !Store.hideInstalled)
                         }
                         Segmented {
-                            options: [["recommended", "Polecane", "star"], ["az", "A–Z", "sort_by_alpha"]]
+                            options: [["recommended", "Polecane", "star"], ["popular", "Głosy", "thumb_up"], ["az", "A–Z", "sort_by_alpha"]]
                             value: Store.catalogSort
                             onPicked: v => Store.set("catalogSort", v)
                         }

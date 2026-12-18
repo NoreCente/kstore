@@ -20,17 +20,41 @@ import urllib.request
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "appstore")
+DATA_HOME = os.environ.get("XDG_DATA_HOME", HOME + "/.local/share")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", HOME + "/.cache"), "kstore")
 APPS_DIR = os.path.join(HOME, "Applications")
-DB_PATH = os.path.join(APPS_DIR, ".appstore.json")
-DESKTOP_DIR = os.path.join(HOME, ".local/share/applications")
-ICON_DIR = os.path.join(HOME, ".local/share/icons/appstore")
+DB_PATH = os.path.join(APPS_DIR, ".kstore.json")
+DESKTOP_DIR = os.path.join(DATA_HOME, "applications")
+ICON_DIR = os.path.join(DATA_HOME, "icons/kstore")
 FEED_URL = "https://appimage.github.io/feed.json"
 APPIMAGE_DB_URL = "https://appimage.github.io/database/"
-UA = "kstore/5.2.0"
-SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "appstore", "settings.json")
+UA = "kstore/6.0.0"
+SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore", "settings.json")
+BACKUP_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore")
 LIMIT = 60
 
+
+def migrate_legacy_paths():
+    """Jednorazowo kopiuje dane z dawnej lokalizacji appstore do kstore (bez usuwania oryginałów)."""
+    pairs = [
+        (os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "appstore", "settings.json"), SETTINGS_PATH, False),
+        (os.path.join(APPS_DIR, ".appstore.json"), DB_PATH, False),
+        (os.path.join(DATA_HOME, "icons/appstore"), ICON_DIR, True),
+        (os.path.join(DATA_HOME, "appstore/wine"), os.path.join(DATA_HOME, "kstore/wine"), True),
+    ]
+    for src, dst, is_dir in pairs:
+        if os.path.exists(src) and not os.path.exists(dst):
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if is_dir:
+                    shutil.copytree(src, dst)
+                else:
+                    shutil.copy2(src, dst)
+            except OSError:
+                pass
+
+
+migrate_legacy_paths()
 os.makedirs(CACHE, exist_ok=True)
 ENV_C = dict(os.environ, LC_ALL="C")
 
@@ -80,7 +104,7 @@ def http_json(url, **kw):
 
 
 def cached(name, max_age, fn):
-    """Wynik fn() trzymany w ~/.cache/appstore/<name> przez max_age sekund."""
+    """Wynik fn() trzymany w ~/.cache/kstore/<name> przez max_age sekund."""
     path = os.path.join(CACHE, name)
     try:
         if time.time() - os.path.getmtime(path) < max_age:
@@ -322,10 +346,10 @@ def gh_release_asset(repo, kind="appimage"):
 
 
 def download(url, dest, size_hint=0):
-    """Pobieranie przez appstore-backend (Go): wiele połączeń naraz, ponowienia, weryfikacja rozmiaru."""
-    backend = os.path.join(HERE, "appstore-backend")
+    """Pobieranie przez kstore-backend (Go): wiele połączeń naraz, ponowienia, weryfikacja rozmiaru."""
+    backend = os.path.join(HERE, "kstore-backend")
     if not os.access(backend, os.X_OK):
-        raise RuntimeError("Brak appstore-backend – zbuduj go: cd backend && go build -o ../appstore-backend .")
+        raise RuntimeError("Brak kstore-backend – zbuduj go: cd backend && go build -o ../kstore-backend .")
     sys.stdout.flush()
     rc = subprocess.run([backend, "download", url, dest, str(int(size_hint or 0))], stdout=sys.stdout, stderr=sys.stdout).returncode
     if rc != 0:
@@ -353,7 +377,7 @@ def write_desktop(key, name, comment, exec_path, icon, categories):
         f.write(f'Exec="{runner}" "{exec_path}" %U\n')
         f.write(f"Icon={icon}\n")
         f.write(f"Categories={cats}\n")
-        f.write("Terminal=false\nX-AppStore=true\n")
+        f.write("Terminal=false\nX-KStore=true\n")
     subprocess.run(["update-desktop-database", DESKTOP_DIR], capture_output=True)
     return path
 
@@ -361,7 +385,7 @@ def write_desktop(key, name, comment, exec_path, icon, categories):
 def extract_from_appimage(path):
     """Wyciąga .desktop i ikonę z AppImage (uruchamia go z --appimage-extract)."""
     res = {}
-    tmp = tempfile.mkdtemp(prefix="appstore-")
+    tmp = tempfile.mkdtemp(prefix="kstore-")
     try:
         for pat in ("*.desktop", ".DirIcon", "*.png", "*.svg"):
             subprocess.run([path, "--appimage-extract", pat], cwd=tmp, capture_output=True, timeout=60)
@@ -527,21 +551,38 @@ def search_github(q):
 def catalog_github():
     def fetch():
         step("Pobieram popularne projekty z GitHuba…")
-        out = []
-        for page in (1, 2, 3):
-            try:
-                d = http_json("https://api.github.com/search/repositories?q=topic:appimage&sort=stars&per_page=100&page="
-                              + str(page), headers={"Accept": "application/vnd.github+json"})
-            except Exception:
-                break
-            out += [r for r in d.get("items", []) if not r.get("archived")]
+        seen = {}
+        queries = [
+            ("topic:appimage", (1, 2, 3)),
+            ("topic:linux-app", (1, 2)),
+            ("topic:hyprland", (1,)),
+            ("topic:wayland", (1,)),
+        ]
+        for q, pages in queries:
+            for page in pages:
+                try:
+                    url = (f"https://api.github.com/search/repositories?q={urllib.parse.quote(q)}"
+                           f"&sort=stars&per_page=100&page={page}")
+                    d = http_json(url, headers={"Accept": "application/vnd.github+json"})
+                except Exception:
+                    break
+                items = d.get("items", [])
+                if not items:
+                    break
+                for r in items:
+                    if r.get("archived"):
+                        continue
+                    key = r["full_name"].lower()
+                    if key not in seen:
+                        seen[key] = r
+        out = sorted(seen.values(), key=lambda r: -(r.get("stargazers_count") or 0))
         if not out:
             raise RuntimeError("GitHub niedostępny")
         return [dict(full_name=r["full_name"], name=r["name"], description=r.get("description") or "",
                      owner=dict(login=(r.get("owner") or {}).get("login", ""), avatar_url=(r.get("owner") or {}).get("avatar_url", "")),
                      stargazers_count=r.get("stargazers_count", 0), html_url=r.get("html_url", ""),
-                     topics=r.get("topics") or []) for r in out]
-    return cached("cat-github.json", 24 * 3600, fetch)
+                     topics=r.get("topics") or []) for r in out[:500]]
+    return cached("cat-github-v2.json", 24 * 3600, fetch)
 
 
 def appimage_add_local(path):
@@ -591,7 +632,7 @@ def out_result(d):
 
 
 def gh_deb(repo):
-    """Pobiera najnowszy .deb (amd64) z wydań GitHub do ~/.cache/appstore/deb i wypisuje ścieżkę."""
+    """Pobiera najnowszy .deb (amd64) z wydań GitHub do ~/.cache/kstore/deb i wypisuje ścieżkę."""
     tag, fname, url, size = gh_release_asset(repo, "deb")
     d = os.path.join(CACHE, "deb")
     os.makedirs(d, exist_ok=True)
@@ -648,6 +689,12 @@ DEB_MAP = {
     "libpipewire-0.3-0": "libpipewire", "libwayland-client0": "wayland", "libwayland-server0": "wayland",
     "libpci3": "pciutils", "libnuma1": "numactl", "libcap2": "libcap", "libsystemd0": "systemd-libs",
     "libavahi-client3": "avahi", "libavahi-common3": "avahi", "libxshmfence1": "libxshmfence", "libxkbfile1": "libxkbfile",
+    "libayatana-ido3-0.4-0": "libayatana-ido", "libdbusmenu-glib4": "libdbusmenu-glib", "libdbusmenu-gtk3-4": "libdbusmenu-gtk3",
+    "libqt6network6": "qt6-base", "libqt6svg6": "qt6-svg", "libqt6qml6": "qt6-declarative", "libqt6quick6": "qt6-declarative",
+    "libqt6multimedia6": "qt6-multimedia", "libicu74": "icu", "libicu76": "icu", "libxml2": "libxml2", "libxslt1.1": "libxslt",
+    "libfuse2": "fuse2", "libfuse2t64": "fuse2", "libcurl4t64": "curl", "libglib2.0-0t64": "glib2", "libgtk-3-0t64": "gtk3",
+    "libpng16-16t64": "libpng", "libssl3t64": "openssl", "libtiff6": "libtiff", "libwebp7": "libwebp",
+    "libvpx9": "libvpx", "libopus0": "opus", "libvorbis0a": "libvorbis", "libflac12t64": "flac",
     "libgcrypt20": "libgcrypt", "libgpg-error0": "libgpg-error", "liblzma5": "xz", "xz-utils": "xz",
     "libbz2-1.0": "bzip2", "libffi8": "libffi", "libpcre2-8-0": "pcre2", "libxml2": "libxml2", "libxslt1.1": "libxslt",
     "libevent-2.1-7": "libevent", "libnghttp2-14": "libnghttp2", "libharfbuzz0b": "harfbuzz", "libepoxy0": "libepoxy",
@@ -695,7 +742,7 @@ def deb_build(path):
         return "'" + str(x).replace("'", "'\\''") + "'"
     desc = (ctl.get("Description") or name).split("\n")[0][:200]
     with open(os.path.join(bdir, "PKGBUILD"), "w") as f:
-        f.write(f"""# Wygenerowane przez AppStore z pliku {os.path.basename(path)}
+        f.write(f"""# Wygenerowane przez KStore z pliku {os.path.basename(path)}
 pkgname={name}
 pkgver={ver}
 pkgrel=1
@@ -930,7 +977,32 @@ def arch_popularity():
         return {}
 
 
-def catalog_aur(top=2000):
+AUR_CAT_RULES = [
+    ("games", re.compile(r"\b(game|gaming|steam|proton|lutris|heroic|wine|minecraft|launcher|emulator|retro|fps|rpg|chess|tetris|godot|roblox|sober|vinegar|mangohud|gamescope|gamemode)\b", re.I)),
+    ("development", re.compile(r"\b(ide|editor|compiler|sdk|git|debug|programming|developer|python|rust|golang|node|npm|docker|kubernetes|neovim|vim|vscode|vscodium|zed|cursor|claude|copilot|api|postman|bruno|database|sql|terminal|shell|lsp|clang|cmake|dev)\b", re.I)),
+    ("graphics", re.compile(r"\b(image|photo|paint|draw|svg|vector|3d|cad|blender|gimp|krita|inkscape|design|figma|screenshot|color|palette|upscale|model|render|raw|exif|font)\b", re.I)),
+    ("multimedia", re.compile(r"\b(video|audio|music|player|mp3|flac|stream|podcast|radio|spotify|youtube|ffmpeg|obs|record|editor|daw|synth|codec|subtitle|plex|jellyfin|stremio|tv|media|sound|pipewire|pulse)\b", re.I)),
+    ("internet", re.compile(r"\b(browser|web|http|vpn|proxy|torrent|mail|email|chat|discord|slack|telegram|signal|matrix|irc|ssh|ftp|sync|cloud|drive|dns|network|wifi|bluetooth|vesktop|equibop|zen-browser|chrome|brave|firefox|vivaldi|floorp|opera|arc)\b", re.I)),
+    ("office", re.compile(r"\b(office|pdf|document|markdown|note|notes|obsidian|logseq|notion|calendar|todo|task|spreadsheet|writer|presentation|latex|tex|book|ebook|reader|anki|dictionary|translate)\b", re.I)),
+    ("science", re.compile(r"\b(science|math|physics|chemistry|bio|gis|map|astronomy|matlab|julia|jupyter|ai|llm|ollama|cuda|rocm|neural|machine learning|whisper|stable diffusion)\b", re.I)),
+    ("education", re.compile(r"\b(education|learn|learning|flashcard|course|quiz|typing|school|university|study|language)\b", re.I)),
+    ("system", re.compile(r"\b(kernel|driver|nvidia|amdgpu|bootloader|grub|limine|systemd|hyprland|sway|wayland|xorg|wm|compositor|bar|waybar|rofi|launcher|theme|cursor|icon|gtk|qt|monitor|backup|snapshot|btrfs|timeshift|firewall|security|antivirus|polkit|daemon|service|pacman|aur|yay|paru)\b", re.I)),
+    ("utility", re.compile(r"\b(tool|utility|cli|archive|zip|clipboard|password|keepass|bitwarden|calculator|converter|finder|search|file manager|rename|diff|monitor|benchmark|disk|usb|iso|etcher|ventoy|qr|timer|clock|weather)\b", re.I)),
+]
+
+
+def categorize_aur(name, summary):
+    text = f"{name} {summary}"
+    cats = []
+    for cat, rx in AUR_CAT_RULES:
+        if rx.search(text):
+            cats.append(cat)
+            if len(cats) >= 2:
+                break
+    return cats or ["utility"]
+
+
+def catalog_aur(top=5000):
     def fetch():
         step("Pobieram listę pakietów AUR…")
         import gzip
@@ -941,7 +1013,7 @@ def catalog_aur(top=2000):
         data.sort(key=lambda d: -(d.get("Popularity") or 0))
         return [dict(id=d["Name"], name=d["Name"], summary=d.get("Description") or "", version=d.get("Version") or "",
                      pop=round(d.get("Popularity") or 0, 3), votes=d.get("NumVotes", 0)) for d in data[:top]]
-    return cached("cat-aur.json", 24 * 3600, fetch)
+    return cached("cat-aur-v2.json", 24 * 3600, fetch)
 
 
 def cmd_catalog():
@@ -998,7 +1070,8 @@ def cmd_catalog():
     try:
         for i, a in enumerate(catalog_aur()):
             res.append(item("aur", a["id"], a["name"], a["summary"], a["version"], icon_name=a["id"],
-                            installed=a["id"] in inst_p, cats=[], votes=a["votes"], rank=i))
+                            installed=a["id"] in inst_p, cats=categorize_aur(a["name"], a["summary"]),
+                            votes=a["votes"], pop=a.get("pop", 0), rank=i))
     except Exception as e:
         errors["aur"] = str(e)
     return dict(items=res, errors=errors)
@@ -1006,7 +1079,7 @@ def cmd_catalog():
 
 # ---------------------------------------------------------------- kolejka zadań (niezależna od okna)
 # Zadania działają w osobnym, odłączonym procesie „worker”, więc zamknięcie okna sklepu
-# nie przerywa pobierania. Stan: ~/.cache/appstore/tasks.json (okno go obserwuje).
+# nie przerywa pobierania. Stan: ~/.cache/kstore/tasks.json (okno go obserwuje).
 TASKS = os.path.join(CACHE, "tasks.json")
 TASKS_LOCK = os.path.join(CACHE, "tasks.lock")
 WORKER_LOCK = os.path.join(CACHE, "worker.lock")
@@ -1068,8 +1141,8 @@ def notify(t, body, progress=None, final=False, urgency="low"):
     if not has("notify-send") or not notifications_enabled():
         return
     icon = t.get("notifyIcon") or "system-software-install"
-    cmd = ["notify-send", "-a", "AppStore", "-i", icon, "-u", urgency, "-p",
-           "-h", f"string:x-canonical-private-synchronous:appstore-{t['id']}"]
+    cmd = ["notify-send", "-a", "KStore", "-i", icon, "-u", urgency, "-p",
+           "-h", f"string:x-canonical-private-synchronous:kstore-{t['id']}"]
     if t.get("nid"):
         cmd += ["-r", str(t["nid"])]
     if progress is not None and not final:
@@ -1130,7 +1203,7 @@ def cmd_clear():
 RE_PCT = re.compile(r"(\d{1,3})(?:[.,]\d+)?\s?%")
 RE_STEP = re.compile(r"(?:^|\s|\()\s*(\d+)/(\d+)\)?")
 RE_SPEED = re.compile(r"(\d+(?:[.,]\d+)?\s?[KMG]i?B/s)")
-RE_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]")
+RE_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]")
 
 
 def verify(t):
@@ -1170,7 +1243,7 @@ def run_task(t):
         rc_file = os.path.join(CACHE, f"rc-{t['id']}")
         p = subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             env=dict(os.environ, APPSTORE_RC=rc_file))
+                             env=dict(os.environ, KSTORE_RC=rc_file))
         task_update(t["id"], pid=p.pid, line="Trwa w oknie terminala…")
         p.wait()
         try:
@@ -1387,7 +1460,7 @@ def cmd_featured():
 # ---------------------------------------------------------------- pliki i GitHub: wszystkie formaty
 # .pkg.tar.* (pacman -U), AppImage, .flatpak/.flatpakref, .deb, .rpm, archiwa z programem Linux,
 # .exe/.msi i archiwa z programem Windows (Wine, osobny prefiks dla każdego programu).
-WINE_DIR = os.path.join(HOME, ".local/share/appstore/wine")
+WINE_DIR = os.path.join(DATA_HOME, "kstore/wine")
 PORTABLE_DIR = APPS_DIR
 DL_DIR = os.path.join(CACHE, "downloads")
 
@@ -1522,7 +1595,7 @@ def record(key, **kw):
 
 
 def run_stream(cmd, env=None, cwd=None):
-    """Uruchamia polecenie i przekazuje jego wyjście do kolejki AppStore; zwraca kod wyjścia."""
+    """Uruchamia polecenie i przekazuje jego wyjście do kolejki KStore; zwraca kod wyjścia."""
     p = subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stdout, env=env, cwd=cwd)
     return p.wait()
 
@@ -1670,13 +1743,13 @@ def portable_install(path, meta):
         raise RuntimeError("W archiwum nie ma programu dla Linuksa")
     os.chmod(exe, os.stat(exe).st_mode | 0o755)
     icon = find_icon(dest, name) or fetch_icon(meta.get("avatar"), key) or "application-x-executable"
-    desktop = os.path.join(DESKTOP_DIR, "appstore-" + slug(key) + ".desktop")
+    desktop = os.path.join(DESKTOP_DIR, "kstore-" + slug(key) + ".desktop")
     with open(desktop, "w") as f:
         f.write(f"[Desktop Entry]\nType=Application\nName={desktop_escape(name)}\n")
         if meta.get("summary"):
             f.write(f"Comment={desktop_escape(meta['summary'])[:200]}\n")
         runner = f'"{os.path.join(HERE, "run-appimage.sh")}" ' if ai else ""
-        f.write(f'Exec={runner}"{exe}" %U\nPath={os.path.dirname(exe)}\nIcon={icon}\nCategories=Utility;\nTerminal=false\nX-AppStore=true\n')
+        f.write(f'Exec={runner}"{exe}" %U\nPath={os.path.dirname(exe)}\nIcon={icon}\nCategories=Utility;\nTerminal=false\nX-KStore=true\n')
     subprocess.run(["update-desktop-database", DESKTOP_DIR], capture_output=True)
     record(key, type="portable", dir=dest, file=exe, desktop=desktop, icon=icon if icon.startswith("/") else "",
            name=name, summary=meta.get("summary", ""), tag=meta.get("tag", ""), repo=meta.get("repo", ""),
@@ -1711,7 +1784,7 @@ def wine_install(path, meta, kind="exe"):
         before |= {os.path.join(d, f) for f in fs if f.endswith(".desktop")}
     main_exe = ""
     if kind == "winzip":
-        dest = os.path.join(prefix, "drive_c", "AppStore", slug(name))
+        dest = os.path.join(prefix, "drive_c", "KStore", slug(name))
         extract_archive(path, dest)
         main_exe = best_file(dest, name, lambda p, fn: fn.lower().endswith(".exe") and not re.search(r"(unins|crash|update|helper|setup)", fn, re.I))
         if not main_exe:
@@ -1731,17 +1804,17 @@ def wine_install(path, meta, kind="exe"):
     if not desktops:
         # program przenośny albo instalator bez skrótów: skrót do samego pliku
         if not main_exe:
-            store_dir = os.path.join(prefix, "drive_c", "AppStore")
+            store_dir = os.path.join(prefix, "drive_c", "KStore")
             os.makedirs(store_dir, exist_ok=True)
             main_exe = os.path.join(store_dir, os.path.basename(path))
             if not path.lower().endswith(".msi"):
                 shutil.copy2(path, main_exe)
-        desk = os.path.join(DESKTOP_DIR, "appstore-" + slug(key) + ".desktop")
+        desk = os.path.join(DESKTOP_DIR, "kstore-" + slug(key) + ".desktop")
         icon = fetch_icon(meta.get("avatar"), key) or "wine"
         with open(desk, "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={desktop_escape(name)}\nComment=Program Windows (Wine)\n"
                     f'Exec=env WINEPREFIX="{prefix}" WINEDEBUG=-all wine "{main_exe}"\nPath={os.path.dirname(main_exe)}\n'
-                    f"Icon={icon}\nCategories=Wine;\nTerminal=false\nX-AppStore=true\n")
+                    f"Icon={icon}\nCategories=Wine;\nTerminal=false\nX-KStore=true\n")
         desktops = [desk]
     subprocess.run(["update-desktop-database", DESKTOP_DIR], capture_output=True)
     disp = name
@@ -1760,7 +1833,7 @@ def wine_install(path, meta, kind="exe"):
 
 
 def generic_remove(key):
-    """Usuwa wpis z bazy AppStore (AppImage, archiwum, Wine, GitHub) razem z plikami."""
+    """Usuwa wpis z bazy KStore (AppImage, archiwum, Wine, GitHub) razem z plikami."""
     db = db_load()
     e = db.get(key)
     if not e:
@@ -1904,7 +1977,7 @@ def cmd_cleanup(what):
             if fn.startswith(("cat-", "featured", "games-", "flathub-", "appimage-feed", "arch-popularity")) or fn in ("downloads", "deb", "debbuild", "rpmbuild"):
                 p = os.path.join(CACHE, fn)
                 shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
-        say("Wyczyszczono pamięć podręczną AppStore")
+        say("Wyczyszczono pamięć podręczną KStore")
     else:
         raise RuntimeError("Nieznane zadanie: " + what)
 
@@ -1918,10 +1991,256 @@ def cmd_search(source, q):
             "appimage": search_appimage, "github": search_github}[source](q)
 
 
-ARCH_PICKS = ["firefox", "chromium", "thunderbird", "vlc", "mpv", "gimp", "inkscape", "krita",
-              "blender", "obs-studio", "libreoffice-fresh", "kdenlive", "audacity", "steam",
-              "discord", "telegram-desktop", "transmission-gtk", "qbittorrent", "neovim",
-              "btop", "fastfetch", "keepassxc", "filezilla", "handbrake"]
+ARCH_PICKS = [
+    # Przeglądarki i komunikacja
+    "firefox", "chromium", "thunderbird", "discord", "telegram-desktop", "signal-desktop", "element-desktop",
+    "qbittorrent", "transmission-gtk", "filezilla", "remmina",
+    # Multimedia i grafika
+    "vlc", "mpv", "gimp", "inkscape", "krita", "blender", "obs-studio", "kdenlive", "audacity", "handbrake",
+    "darktable", "rawtherapee", "lmms", "shotcut", "flameshot", "ffmpeg", "yt-dlp",
+    # Biuro i notatki
+    "libreoffice-fresh", "obsidian", "evince", "okular", "calibre", "zathura", "anki",
+    # Gry i emulacja
+    "steam", "lutris", "gamemode", "mangohud", "gamescope", "wine", "winetricks", "goverlay",
+    "retroarch", "prismlauncher", "godot",
+    # Programowanie i CLI
+    "neovim", "helix", "git", "lazygit", "github-cli", "ripgrep", "fd", "bat", "fzf", "jq", "eza", "zoxide",
+    "starship", "tmux", "yazi", "docker", "podman", "python", "go", "rust", "cmake", "clang",
+    # System, bezpieczeństwo i Wayland/Hyprland
+    "btop", "fastfetch", "htop", "keepassxc", "timeshift", "gparted", "baobab", "gnome-boxes", "virt-manager",
+    "kitty", "alacritty", "foot", "waybar", "hyprlock", "hypridle", "grim", "slurp", "wl-clipboard", "cliphist",
+    "swaync", "nwg-look", "ollama",
+]
+
+COLLECTIONS = [
+    {
+        "id": "gaming",
+        "title": "Pakiet Gracza",
+        "subtitle": "Steam, Lutris, MangoHud, GameMode, Wine i narzędzia do gier na Linuksie",
+        "icon": "sports_esports",
+        "packages": [
+            ("arch", "steam", "Steam"),
+            ("arch", "lutris", "Lutris"),
+            ("arch", "gamemode", "GameMode"),
+            ("arch", "mangohud", "MangoHud"),
+            ("arch", "gamescope", "Gamescope"),
+            ("arch", "goverlay", "GOverlay"),
+            ("arch", "wine", "Wine"),
+            ("arch", "winetricks", "Winetricks"),
+            ("arch", "discord", "Discord"),
+            ("arch", "obs-studio", "OBS Studio"),
+            ("arch", "prismlauncher", "Prism Launcher"),
+            ("aur", "heroic-games-launcher-bin", "Heroic Games Launcher"),
+        ],
+    },
+    {
+        "id": "dev",
+        "title": "Programista",
+        "subtitle": "Nowoczesne edytory, git, kontenery i szybkie narzędzia terminala",
+        "icon": "code",
+        "packages": [
+            ("arch", "neovim", "Neovim"),
+            ("arch", "helix", "Helix"),
+            ("arch", "git", "Git"),
+            ("arch", "lazygit", "LazyGit"),
+            ("arch", "github-cli", "GitHub CLI"),
+            ("arch", "ripgrep", "ripgrep"),
+            ("arch", "fd", "fd"),
+            ("arch", "bat", "bat"),
+            ("arch", "fzf", "fzf"),
+            ("arch", "eza", "eza"),
+            ("arch", "jq", "jq"),
+            ("arch", "btop", "btop"),
+            ("arch", "starship", "Starship"),
+            ("arch", "docker", "Docker"),
+            ("aur", "vscodium-bin", "VSCodium"),
+        ],
+    },
+    {
+        "id": "creator",
+        "title": "Twórca i Multimedia",
+        "subtitle": "Grafika 2D/3D, montaż wideo, audio i streaming",
+        "icon": "palette",
+        "packages": [
+            ("arch", "blender", "Blender"),
+            ("arch", "gimp", "GIMP"),
+            ("arch", "inkscape", "Inkscape"),
+            ("arch", "krita", "Krita"),
+            ("arch", "kdenlive", "Kdenlive"),
+            ("arch", "obs-studio", "OBS Studio"),
+            ("arch", "audacity", "Audacity"),
+            ("arch", "darktable", "Darktable"),
+            ("arch", "lmms", "LMMS"),
+            ("arch", "handbrake", "HandBrake"),
+            ("arch", "vlc", "VLC"),
+            ("arch", "mpv", "mpv"),
+        ],
+    },
+    {
+        "id": "daily",
+        "title": "Codzienny start",
+        "subtitle": "Przeglądarka, komunikatory, hasła, biuro i udostępnianie plików",
+        "icon": "home",
+        "packages": [
+            ("arch", "firefox", "Firefox"),
+            ("arch", "thunderbird", "Thunderbird"),
+            ("arch", "telegram-desktop", "Telegram"),
+            ("arch", "signal-desktop", "Signal"),
+            ("arch", "qbittorrent", "qBittorrent"),
+            ("arch", "keepassxc", "KeePassXC"),
+            ("arch", "libreoffice-fresh", "LibreOffice"),
+            ("arch", "flameshot", "Flameshot"),
+            ("arch", "fastfetch", "fastfetch"),
+            ("aur", "localsend-bin", "LocalSend"),
+        ],
+    },
+    {
+        "id": "wayland",
+        "title": "Hyprland i Wayland",
+        "subtitle": "Pasek, terminale, blokada ekranu, zrzuty i schowek dla Waylanda",
+        "icon": "desktop_windows",
+        "packages": [
+            ("arch", "waybar", "Waybar"),
+            ("arch", "kitty", "Kitty"),
+            ("arch", "foot", "Foot"),
+            ("arch", "alacritty", "Alacritty"),
+            ("arch", "hyprlock", "hyprlock"),
+            ("arch", "hypridle", "hypridle"),
+            ("arch", "grim", "grim"),
+            ("arch", "slurp", "slurp"),
+            ("arch", "wl-clipboard", "wl-clipboard"),
+            ("arch", "cliphist", "cliphist"),
+            ("arch", "swaync", "SwayNC"),
+            ("arch", "nwg-look", "nwg-look"),
+        ],
+    },
+    {
+        "id": "ai",
+        "title": "AI i Nauka",
+        "subtitle": "Lokalne modele LLM, Python, notatki i środowiska obliczeniowe",
+        "icon": "smart_toy",
+        "packages": [
+            ("arch", "ollama", "Ollama"),
+            ("arch", "python", "Python"),
+            ("arch", "obsidian", "Obsidian"),
+            ("arch", "anki", "Anki"),
+            ("arch", "zathura", "Zathura"),
+            ("arch", "calibre", "Calibre"),
+            ("aur", "lmstudio-bin", "LM Studio"),
+        ],
+    },
+]
+
+
+def cmd_collections():
+    inst_p = pacman_installed()
+    inst_f = flatpak_installed()
+    arch_ids = sorted({pid for col in COLLECTIONS for src, pid, _ in col["packages"] if src == "arch"})
+    arch_info = {}
+    if arch_ids:
+        _, o, _ = run(["pacman", "-Si"] + arch_ids, timeout=30)
+        for p in parse_pacman_info(o):
+            n = p.get("Name")
+            if n:
+                arch_info[n] = p
+    aur_cache = {}
+    try:
+        for a in json.load(open(os.path.join(CACHE, "cat-aur-v2.json"))):
+            aur_cache[a["id"]] = a
+    except (OSError, ValueError):
+        pass
+    out_cols = []
+    for col in COLLECTIONS:
+        pkgs = []
+        inst_cnt = 0
+        for src, pid, label in col["packages"]:
+            installed = (pid in inst_f) if src == "flatpak" else (pid in inst_p)
+            if installed:
+                inst_cnt += 1
+            if src == "arch" and pid in arch_info:
+                pi = arch_info[pid]
+                pkgs.append(item("arch", pid, label, pi.get("Description", ""), pi.get("Version", ""),
+                                 icon_name=pid, installed=installed, repo=pi.get("Repository", "")))
+            elif src == "arch":
+                # Pakiet może być dostępny np. tylko jako zainstalowany albo pod inną nazwą w AUR.
+                if installed:
+                    pkgs.append(item("arch", pid, label, "", "", icon_name=pid, installed=True))
+                elif pid in aur_cache:
+                    a = aur_cache[pid]
+                    pkgs.append(item("aur", pid, label, a.get("summary", ""), a.get("version", ""),
+                                     icon_name=pid, installed=False, votes=a.get("votes", 0)))
+            elif src == "aur":
+                a = aur_cache.get(pid, {})
+                pkgs.append(item("aur", pid, label, a.get("summary", ""), a.get("version", ""),
+                                 icon_name=pid, installed=installed, votes=a.get("votes", 0)))
+        out_cols.append(dict(id=col["id"], title=col["title"], subtitle=col["subtitle"],
+                             icon=col["icon"], installedCount=inst_cnt, totalCount=len(pkgs), items=pkgs))
+    return out_cols
+
+
+def cmd_backup_export(path=""):
+    """Zapisuje listę jawnie zainstalowanych pakietów (Arch, AUR, Flatpak, AppImage/GitHub) do JSON."""
+    foreign = pacman_foreign()
+    _, o, _ = run(["pacman", "-Qqe"])
+    all_exp = [l.strip() for l in o.splitlines() if l.strip()]
+    arch_pkgs = sorted(p for p in all_exp if p not in foreign)
+    aur_pkgs = sorted(p for p in all_exp if p in foreign)
+    fp_pkgs = sorted(flatpak_installed().keys())
+    db = db_load()
+    apps_local = sorted(k for k in db.keys())
+    data = {
+        "app": "KStore",
+        "version": "6.0.0",
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "arch": arch_pkgs,
+        "aur": aur_pkgs,
+        "flatpak": fp_pkgs,
+        "local": apps_local,
+    }
+    if not path:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        path = os.path.join(BACKUP_DIR, f"backup-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    path = os.path.abspath(os.path.expanduser(path))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return dict(ok=True, path=path, counts=dict(arch=len(arch_pkgs), aur=len(aur_pkgs), flatpak=len(fp_pkgs), local=len(apps_local)))
+
+
+def cmd_backup_import(path=""):
+    """Wczytuje kopię zapasową JSON i zwraca brakujące pakiety do zainstalowania."""
+    if not path:
+        if has("zenity"):
+            code, o, _ = run(["zenity", "--file-selection", "--title=KStore – wczytaj kopię zapasową",
+                              "--file-filter=Kopia JSON | *.json"], env=os.environ, timeout=300)
+            path = o.strip() if code == 0 else ""
+        elif has("kdialog"):
+            code, o, _ = run(["kdialog", "--getopenfilename", BACKUP_DIR, "*.json"], env=os.environ, timeout=300)
+            path = o.strip() if code == 0 else ""
+        else:
+            # Fallback: najnowszy plik backup-*.json w katalogu konfiguracji
+            if os.path.isdir(BACKUP_DIR):
+                cands = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("backup-") and f.endswith(".json"))
+                if cands:
+                    path = os.path.join(BACKUP_DIR, cands[-1])
+    if not path or not os.path.isfile(path):
+        return dict(ok=False, error="Nie wybrano pliku kopii zapasowej")
+    with open(path) as f:
+        data = json.load(f)
+    inst_p = pacman_installed()
+    inst_f = flatpak_installed()
+    missing = []
+    for p in data.get("arch", []):
+        if p not in inst_p:
+            missing.append(item("arch", p, p, "Z kopii zapasowej (Arch)", "", icon_name=p, installed=False))
+    for p in data.get("aur", []):
+        if p not in inst_p:
+            missing.append(item("aur", p, p, "Z kopii zapasowej (AUR)", "", icon_name=p, installed=False))
+    for p in data.get("flatpak", []):
+        if p not in inst_f:
+            missing.append(item("flatpak", p, p.split(".")[-1], "Z kopii zapasowej (Flatpak)", "", icon_name=p, installed=False))
+    return dict(ok=True, path=path, created=data.get("created", ""), missing=missing,
+                total=len(data.get("arch", [])) + len(data.get("aur", [])) + len(data.get("flatpak", [])))
 
 
 def cmd_discover():
@@ -1991,7 +2310,7 @@ def cmd_installed():
 
 def arch_updates():
     """Jak checkupdates: synchronizuje kopię bazy w /tmp (bez roota)."""
-    dbdir = os.path.join(tempfile.gettempdir(), f"appstore-db-{os.getuid()}")
+    dbdir = os.path.join(tempfile.gettempdir(), f"kstore-db-{os.getuid()}")
     os.makedirs(os.path.join(dbdir, "sync"), exist_ok=True)
     local = os.path.join(dbdir, "local")
     if not os.path.islink(local):
@@ -2001,7 +2320,7 @@ def arch_updates():
     if not has("fakeroot"):
         return [], "brak fakeroot (base-devel)"
     # tylko jedno sprawdzanie naraz; blokada pozostała po przerwanym sprawdzaniu jest usuwana
-    with Locked(os.path.join(dbdir, "appstore.lock")):
+    with Locked(os.path.join(dbdir, "kstore.lock")):
         try:
             os.remove(os.path.join(dbdir, "db.lck"))
         except OSError:
@@ -2216,7 +2535,7 @@ def cmd_launch(source, id):
         subprocess.Popen(["flatpak", "run", id], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return dict(ok=True)
-    if source in ("wine", "portable") or (source == "github" and db_load().get("github:" + id, {}).get("desktop", "").find("appstore-") >= 0):
+    if source in ("wine", "portable") or (source == "github" and ("kstore-" in db_load().get("github:" + id, {}).get("desktop", "") or "appstore-" in db_load().get("github:" + id, {}).get("desktop", ""))):
         e = db_load().get(id if source != "github" else "github:" + id, {})
         if e.get("desktop") and has("gio"):
             subprocess.Popen(["gio", "launch", e["desktop"]], start_new_session=True,
@@ -2299,11 +2618,12 @@ def cmd_status():
 
 
 def cmd_flatpak_install(id):
-    if not has("flatpak"):
-        raise RuntimeError("Flatpak nie jest zainstalowany")
-    run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+    fp = shutil.which("flatpak") or ("/usr/bin/flatpak" if os.path.exists("/usr/bin/flatpak") else None)
+    if not fp:
+        raise RuntimeError("Flatpak nie jest zainstalowany (zainstaluj: sudo pacman -S flatpak)")
+    run([fp, "remote-add", "--user", "--if-not-exists", "flathub",
          "https://dl.flathub.org/repo/flathub.flatpakrepo"], env=os.environ)
-    os.execvp("flatpak", ["flatpak", "install", "--user", "-y", "flathub", id])
+    os.execv(fp, [fp, "install", "--user", "-y", "flathub", id])
 
 
 def aur_helper_flags(helper_name):
@@ -2376,6 +2696,12 @@ def main():
             out(cmd_featured())
         elif c == "catalog":
             out(cmd_catalog())
+        elif c == "collections":
+            out(cmd_collections())
+        elif c == "backup-export":
+            out(cmd_backup_export(a[1] if len(a) > 1 else ""))
+        elif c == "backup-import":
+            out(cmd_backup_import(a[1] if len(a) > 1 else ""))
         elif c == "installed":
             out(cmd_installed())
         elif c == "updates":
@@ -2417,7 +2743,7 @@ def main():
         else:
             raise RuntimeError("Nieznana komenda: " + c)
     except Exception as e:
-        if c in ("search", "discover", "catalog", "cleanup-info", "gh-assets", "local-files", "pick-file", "installed", "details", "theme", "status", "launch"):
+        if c in ("search", "discover", "catalog", "collections", "backup-export", "backup-import", "cleanup-info", "gh-assets", "local-files", "pick-file", "installed", "details", "theme", "status", "launch"):
             out({"error": str(e)} if c != "search" else [{"error": str(e)}])
         else:
             say("BŁĄD: " + str(e))

@@ -22,7 +22,7 @@ Flickable {
         ["flatpak-unused", "package_2", "Nieużywane runtime'y Flatpak", c.flatpakUnused.length ? c.flatpakUnused.join(", ") : "Brak nieużywanych",
             -1, c.flatpakUnused.length + " elementów", false, c.flatpakUnused.length > 0],
         ["trash", "delete", "Kosz", "Trwale usuwa wszystko z kosza", c.trash, "", false, c.trash > 4096],
-        ["store-cache", "storefront", "Pamięć podręczna AppStore", "Katalog aplikacji i pobrane instalatory – katalog pobierze się ponownie przy starcie", c.storeCache, "", false, c.storeCache > 1e6]]
+        ["store-cache", "storefront", "Pamięć podręczna KStore", "Katalog aplikacji i pobrane instalatory – katalog pobierze się ponownie przy starcie", c.storeCache, "", false, c.storeCache > 1e6]]
 
     Column {
         id: col

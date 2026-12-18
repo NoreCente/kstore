@@ -40,7 +40,7 @@ func rootStart() error {
 	}
 	r := bufio.NewReader(op)
 	line, err := r.ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "__APPSTORE_READY__" {
+	if err != nil || strings.TrimSpace(line) != "__KSTORE_READY__" {
 		c.Wait()
 		return fmt.Errorf("Anulowano uwierzytelnianie")
 	}
@@ -56,7 +56,7 @@ func rootStop() {
 	}
 }
 
-// pacmanArgs wyciąga argumenty pacmana z polecenia z QML (python3 store.py pacman … / cleanup).
+// pacmanArgs wyciąga argumenty pacmana z polecenia z QML (python3 kstore.py pacman … / cleanup).
 func pacmanArgs(cmd []string) []string {
 	for i, c := range cmd {
 		if c == "pacman" {
@@ -167,7 +167,7 @@ func runTask(t Task) {
 		code = runRoot(args, onLine)
 	} else if len(cmd) > 0 {
 		c := exec.Command(cmd[0], cmd[1:]...)
-		c.Env = append(os.Environ(), "COLUMNS=100")
+		c.Env = append(ensureEnv(os.Environ()), "COLUMNS=100")
 		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		pr, pw := io.Pipe()
 		c.Stdout, c.Stderr = pw, pw
@@ -215,8 +215,8 @@ func runRoot(args []string, onLine func(string)) int {
 	}
 	for {
 		line, err := root.out.ReadString('\n')
-		if strings.HasPrefix(line, "__APPSTORE_RC__ ") {
-			rc, _ := strconv.Atoi(strings.TrimSpace(line[16:]))
+		if strings.HasPrefix(line, "__KSTORE_RC__ ") {
+			rc, _ := strconv.Atoi(strings.TrimSpace(line[14:]))
 			return rc
 		}
 		for _, l := range strings.FieldsFunc(line, func(r rune) bool { return r == '\r' || r == '\n' }) {
@@ -289,7 +289,7 @@ func finish(t Task, id string, code int, lines []string) {
 		if st != "done" {
 			urg = "critical"
 		}
-		exec.Command("notify-send", "-a", "AppStore", "-u", urg, fmt.Sprint(t["label"]), msg).Run()
+		exec.Command("notify-send", "-a", "KStore", "-u", urg, fmt.Sprint(t["label"]), msg).Run()
 	}
 }
 

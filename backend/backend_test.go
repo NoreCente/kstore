@@ -68,16 +68,39 @@ func TestStripAnsiOSC(t *testing.T) {
 }
 
 func TestPacmanArgs(t *testing.T) {
-	got := pacmanArgs([]string{"python3", "/usr/share/kstore/store.py", "pacman", "-S", "--needed", "vlc"})
+	got := pacmanArgs([]string{"python3", "/usr/share/kstore/kstore.py", "pacman", "-S", "--needed", "vlc"})
 	want := []string{"-S", "--needed", "vlc"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if args := pacmanArgs([]string{"python3", "/usr/share/kstore/store.py", "cleanup", "pacman-cache"}); strings.Join(args, " ") != "-Scc --noconfirm" {
+	if args := pacmanArgs([]string{"python3", "/usr/share/kstore/kstore.py", "cleanup", "pacman-cache"}); strings.Join(args, " ") != "-Scc --noconfirm" {
 		t.Fatalf("unexpected cleanup args: %v", args)
 	}
 	if args := pacmanArgs([]string{"flatpak", "update", "-y"}); args != nil {
 		t.Fatalf("expected nil for flatpak, got %v", args)
+	}
+}
+
+func TestEnsureEnv(t *testing.T) {
+	env := ensureEnv([]string{"HOME=/home/test"})
+	found := false
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "PATH=") && strings.Contains(kv, "/usr/bin") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected PATH containing /usr/bin, got %v", env)
+	}
+	env2 := ensureEnv([]string{"PATH=/custom/bin", "HOME=/home/test"})
+	foundCustom := false
+	for _, kv := range env2 {
+		if strings.HasPrefix(kv, "PATH=/custom/bin:") && strings.Contains(kv, "/usr/bin") {
+			foundCustom = true
+		}
+	}
+	if !foundCustom {
+		t.Fatalf("expected custom PATH extended with /usr/bin, got %v", env2)
 	}
 }
 

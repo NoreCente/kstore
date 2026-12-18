@@ -1,6 +1,6 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
-// Stan sklepu: ustawienia, motyw, dane z backendu (store.py) i kolejka operacji.
+// Stan sklepu KStore: ustawienia, motyw, dane z backendu (kstore.py) i kolejka operacji.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -8,15 +8,16 @@ import Quickshell.Io
 Singleton {
     id: s
 
+    readonly property string version: "6.0.0"
     readonly property string home: Quickshell.env("HOME")
-    // katalog programu (działa zarówno z ~/.config/hypr/custom/appstore, jak i z pakietu /usr/share/appstore)
+    // katalog programu (działa zarówno lokalnie, jak i z pakietu /usr/share/kstore)
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"
     readonly property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || home + "/.cache"
-    readonly property string cacheDir: cacheHome + "/appstore"
-    readonly property string py: dir + "/store.py"
-    readonly property string backend: dir + "/appstore-backend"
-    readonly property string settingsPath: configHome + "/appstore/settings.json"
+    readonly property string cacheDir: cacheHome + "/kstore"
+    readonly property string py: dir + "/kstore.py"
+    readonly property string backend: dir + "/kstore-backend"
+    readonly property string settingsPath: configHome + "/kstore/settings.json"
 
     // ------------------------------------------------------------ ustawienia
     property string themeSource: "wallpaper"    // wallpaper | accent
@@ -45,16 +46,18 @@ Singleton {
     property bool wineSharedPrefix: false
     property int wineDpi: 96
     property bool hideInstalled: false
+    property bool onlyVerified: false
+    property var favorites: []
     property bool settingsLoaded: false
 
     readonly property var settingKeys: ["themeSource", "accent", "mode", "density", "cardSize",
-        "followShellTransparency", "transparency", "roundingScale", "animations", "sources", "catalogSort", "hideInstalled", "preferredSources",
+        "followShellTransparency", "transparency", "roundingScale", "animations", "sources", "catalogSort", "hideInstalled", "onlyVerified", "favorites", "preferredSources",
         "sidebarCollapsed", "tabsCentered", "showHero", "homeShelves", "desktopNotifications", "checkUpdatesOnStart",
         "autoUpdate", "autoUpdateSystem", "wineSharedPrefix", "wineDpi"]
 
     function set(key, value) {
         s[key] = value;
-        if (key === "catalogSort" || key === "hideInstalled")
+        if (key === "catalogSort" || key === "hideInstalled" || key === "onlyVerified")
             refilterTimer.restart();
         if (key === "preferredSources") {
             apps = buildApps(catalog);
@@ -273,7 +276,7 @@ Singleton {
         }
     }
     // kierunek przejścia stron (zgodny z kolejnością zakładek)
-    readonly property var pageOrder: ({ home: 0, catalog: 1, games: 2, search: 1, installed: 3, files: 3.5, updates: 4, cleanup: 4.5, settings: 5 })
+    readonly property var pageOrder: ({ home: 0, catalog: 1, collections: 1.5, games: 2, search: 1, installed: 3, favorites: 3.2, files: 3.5, updates: 4, cleanup: 4.5, settings: 5 })
     property int pageDir: 1
     function go(p, src) {
         pageDir = (pageOrder[p] ?? 0) >= (pageOrder[page] ?? 0) ? 1 : -1;
@@ -286,6 +289,8 @@ Singleton {
             category = "";
             refilterTimer.restart();
         }
+        if (p === "collections" && collections.length === 0)
+            loadCollections();
         if (p === "files")
             loadInstalled();
         if (p === "cleanup")
@@ -374,6 +379,7 @@ Singleton {
             icon: p.icon || meta.icon || (vars.find(v => v.icon)?.icon ?? ""),
             developer: meta.developer || p.developer || "",
             verified: vars.some(v => v.verified),
+            votes: vars.reduce((m, v) => Math.max(m, v.votes ?? 0), 0),
             cats: cats, rank: rank, variants: vars,
             _s: vars.map(v => v._s).join(" ")
         });
@@ -433,6 +439,8 @@ Singleton {
                 continue;
             if (hideInstalled && g.variants.some(v => isInstalled(v)))
                 continue;
+            if (onlyVerified && !g.variants.some(v => v.verified))
+                continue;
             for (const c of g.cats)
                 counts[c] = (counts[c] ?? 0) + 1;
             counts[""] = (counts[""] ?? 0) + 1;
@@ -442,6 +450,8 @@ Singleton {
         }
         if (catalogSort === "az") {
             out.sort((a, b) => a.name.localeCompare(b.name, "pl", { sensitivity: "base" }));
+        } else if (catalogSort === "popular") {
+            out.sort((a, b) => ((b.votes ?? 0) - (a.votes ?? 0)) || (a.rank - b.rank));
         } else {
             out.sort((a, b) => {
                 if (q) {
@@ -690,8 +700,8 @@ Singleton {
 
 
     // ------------------------------------------------------------ kolejka operacji
-    // Zadania wykonuje niezależny proces (store.py worker) – zamknięcie okna nie przerywa
-    // pobierania. Stan czytamy z ~/.cache/appstore/tasks.json (odświeżany na żywo).
+    // Zadania wykonuje niezależny proces (kstore-backend worker) – zamknięcie okna nie przerywa
+    // pobierania. Stan czytamy z ~/.cache/kstore/tasks.json (odświeżany na żywo).
     property var tasks: []
     readonly property var activeTasks: tasks.filter(t => t.status === "queued" || t.status === "running")
     readonly property var current: tasks.find(t => t.status === "running") ?? null
@@ -869,7 +879,148 @@ Singleton {
     property real menuY: 0
     function openMenu(it, x, y) { menuItem = it; menuX = x; menuY = y; }
     function closeMenu() { menuItem = null; }
-    function copyText(t) { Quickshell.execDetached(["wl-copy", "--", t]); toast("content_copy", "Skopiowano", t, null); }
+    function copyText(t) {
+        if (!t) return;
+        Quickshell.execDetached(["sh", "-c", 'if command -v wl-copy >/dev/null 2>&1; then printf "%s" "$1" | wl-copy; elif command -v xclip >/dev/null 2>&1; then printf "%s" "$1" | xclip -selection clipboard; elif command -v xsel >/dev/null 2>&1; then printf "%s" "$1" | xsel --clipboard --input; fi', "sh", t]);
+        toast("content_copy", "Skopiowano", t, null);
+    }
+    function installCommand(it) {
+        if (!it) return "";
+        switch (it.source) {
+        case "arch": return "sudo pacman -S " + it.id;
+        case "aur": return (status.aurHelper || "yay") + " -S " + it.id;
+        case "flatpak": return "flatpak install flathub " + it.id;
+        case "github": return "kstore --github " + it.id;
+        default: return it.id;
+        }
+    }
+    function isFavorite(it) {
+        if (!it) return false;
+        const k = key(it);
+        return (favorites ?? []).includes(k);
+    }
+    function toggleFavorite(it) {
+        if (!it) return;
+        const k = key(it);
+        const cur = (favorites ?? []).slice();
+        const idx = cur.indexOf(k);
+        if (idx >= 0) {
+            cur.splice(idx, 1);
+            toast("heart_broken", "Usunięto z ulubionych", it.name, null);
+        } else {
+            cur.push(k);
+            toast("favorite", "Dodano do ulubionych", it.name, null);
+        }
+        set("favorites", cur);
+    }
+    readonly property var favoriteItems: {
+        const favs = new Set(favorites ?? []);
+        if (favs.size === 0) return [];
+        const out = [];
+        for (const g of apps)
+            if (g.variants.some(v => favs.has(key(v))))
+                out.push(g);
+        return out;
+    }
+
+    // ------------------------------------------------------------ zestawy startowe
+    property var collections: []
+    property bool collectionsLoading: false
+    function loadCollections() {
+        collectionsLoading = true;
+        collectionsProc.running = false;
+        collectionsProc.running = true;
+    }
+    Process {
+        id: collectionsProc
+        command: ["python3", s.py, "collections"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { s.collections = JSON.parse(text); } catch (e) { s.collections = []; }
+                s.collectionsLoading = false;
+            }
+        }
+    }
+    function installCollection(col) {
+        if (!col || !col.items) return;
+        let queued = 0;
+        for (const it of col.items) {
+            if (!isInstalled(it) && !taskFor(it)) {
+                enqueue("install", it);
+                queued++;
+            }
+        }
+        if (queued === 0)
+            toast("check_circle", col.title, "Wszystkie pakiety z zestawu są już zainstalowane", null);
+        else
+            toast("inventory_2", col.title, "Dodano " + queued + " pakietów do kolejki", null);
+    }
+
+    // ------------------------------------------------------------ kopia zapasowa
+    property var backupInfo: null
+    property bool backupLoading: false
+    function exportBackup() {
+        backupLoading = true;
+        backupExportProc.running = false;
+        backupExportProc.running = true;
+    }
+    function importBackup() {
+        backupLoading = true;
+        backupImportProc.running = false;
+        backupImportProc.running = true;
+    }
+    function installBackupMissing() {
+        const miss = backupInfo?.missing ?? [];
+        let n = 0;
+        for (const it of miss) {
+            if (!isInstalled(it) && !taskFor(it)) {
+                enqueue("install", it);
+                n++;
+            }
+        }
+        toast("restore", "Przywracanie kopii", n > 0 ? "Dodano " + n + " pakietów do kolejki" : "Brak brakujących pakietów", null);
+    }
+    Process {
+        id: backupExportProc
+        command: ["python3", s.py, "backup-export"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.backupLoading = false;
+                try {
+                    const j = JSON.parse(text);
+                    if (j.ok) {
+                        s.backupInfo = j;
+                        s.toast("save", "Zapisano kopię zapasową", j.path.replace(s.home, "~"), null);
+                    } else {
+                        s.toast("error", "Błąd eksportu", j.error ?? "", null, true);
+                    }
+                } catch (e) {
+                    s.toast("error", "Błąd eksportu", "Nie udało się odczytać odpowiedzi", null, true);
+                }
+            }
+        }
+    }
+    Process {
+        id: backupImportProc
+        command: ["python3", s.py, "backup-import"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.backupLoading = false;
+                try {
+                    const j = JSON.parse(text);
+                    if (j.ok) {
+                        s.backupInfo = j;
+                        s.toast("restore", "Wczytano kopię zapasową", j.missing.length + " brakujących z " + j.total, null);
+                    } else {
+                        s.toast("error", "Kopia zapasowa", j.error ?? "", null, true);
+                    }
+                } catch (e) {
+                    s.toast("error", "Błąd importu", "Nieprawidłowy plik kopii", null, true);
+                }
+            }
+        }
+    }
+
     function installedVariant(it) { return (it.variants ?? [it]).find(v => isInstalled(v)) ?? null; }
 
     // ------------------------------------------------------------ porządki
@@ -1025,7 +1176,7 @@ Singleton {
         if (!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || moveProc.running || (Math.abs(offX) < 1 && Math.abs(offY) < 1))
             return;
         moveProc.command = ["hyprctl", "dispatch", 'hl.dsp.window.move({x=' + Math.round(offX) + ', y=' + Math.round(offY)
-            + ', relative=true, window="title:^(AppStore)$"})'];
+            + ', relative=true, window="title:^(KStore)$"})'];
         moveProc.running = true;
     }
 
@@ -1045,6 +1196,7 @@ Singleton {
     Component.onCompleted: {
         refreshStatus();
         loadCatalog();
+        loadCollections();
         startupUpdates.start();
         featuredProc.running = true;
         loadGames();

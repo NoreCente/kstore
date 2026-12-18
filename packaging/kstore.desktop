@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=AppStore
+Name=KStore
 GenericName=Sklep z aplikacjami
-Comment=Instaluj i aktualizuj aplikacje z Arch, AUR, Flathub, AppImage, GitHub oraz pliki .deb/.rpm/.exe
+Comment=Instaluj i aktualizuj aplikacje z Arch, AUR, Flathub, AppImage, GitHub, zestawów startowych oraz plików .deb/.rpm/.exe
 Exec=kstore
 Icon=kstore
 Terminal=false
 Categories=System;PackageManager;
-Keywords=kstore;store;sklep;flatpak;appimage;aur;pacman;github;wine;exe;deb;install;instaluj;
+Keywords=store;sklep;flatpak;appimage;aur;pacman;github;wine;exe;deb;install;instaluj;zestawy;
 StartupNotify=false

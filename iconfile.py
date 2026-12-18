@@ -33,7 +33,7 @@ for root in roots:
   try: signature.append(str(p)+':'+str(p.stat().st_mtime_ns))
   except OSError: pass
 key = hashlib.sha256('\n'.join(signature).encode()).hexdigest()
-cache_dir = Path(os.environ.get('XDG_CACHE_HOME', str(home / '.cache'))) / 'appstore'
+cache_dir = Path(os.environ.get('XDG_CACHE_HOME', str(home / '.cache'))) / 'kstore'
 cache_dir.mkdir(parents=True, exist_ok=True)
 cache_file = cache_dir / 'icon-files-v1.json'
 lock = open(cache_dir / 'icon-files.lock', 'a')

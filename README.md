@@ -1,11 +1,12 @@
-# KStore (AppStore dla Quickshell) — wersja dla Arch / CachyOS
+# KStore (dla Quickshell) — Arch Linux / CachyOS
 
 Sklep z aplikacjami dla Arch Linux / CachyOS + Quickshell: repozytoria Arch, AUR (`yay` lub `paru`),
-Flathub, AppImageHub, GitHub, pliki `.deb`/`.rpm`/`.pkg.tar.*`/`.flatpak`, archiwa oraz programy
-Windows `.exe`/`.msi` przez Wine. Kolory z tapety (Material You), równoległe pobieranie przez backend Go.
+Flathub, AppImageHub, GitHub, **zestawy startowe (kolekcje)**, pliki `.deb`/`.rpm`/`.pkg.tar.*`/`.flatpak`,
+archiwa oraz programy Windows `.exe`/`.msi` przez Wine. Kolory z tapety (Material You), równoległe pobieranie
+przez backend Go (`kstore-backend`).
 
-Nazwa pakietu: **`kstore`** (z aliasem `/usr/bin/appstore` oraz zgodnością danych w `~/.config/appstore`
-i `~/.cache/appstore`).
+Nazwa pakietu i polecenia: **`kstore`** (dane w `~/.config/kstore`, `~/.cache/kstore`, `~/Applications/.kstore.json`,
+`~/.local/share/kstore/wine` — automatyczna jednorazowa migracja ze starszych wersji).
 
 ## Szybka instalacja przez `curl` (bez konta AUR)
 
@@ -38,8 +39,6 @@ SigLevel = Optional TrustAll
 Server = https://github.com/RedPands2221/kstore/releases/download/repo
 ```
 
-*(Uwaga bezpieczeństwa: repozytorium GitHub Releases jest bez podpisu GPG — jeśli chcesz, później możesz dodać podpisywanie kluczem.)*
-
 ## Instalacja ręczna przez `git`
 
 ```sh
@@ -48,55 +47,31 @@ cd kstore/packaging
 makepkg -si
 ```
 
-## Instalacja z AUR (opcjonalnie, gdy rejestracja w AUR będzie otwarta)
-
-```sh
-yay -S kstore
-# wersja rozwojowa z gałęzi main:
-yay -S kstore-git
-```
-
-## Publikacja wydań
-
-```sh
-# Wydanie GitHub + gotowy pakiet + baza pacmana [kstore] (działa bez AUR):
-./packaging/publish.sh --pacman-repo
-
-# Dodatkowo do AUR (gdy konto/klucz SSH w AUR są aktywne):
-./packaging/publish.sh --pacman-repo --aur
-```
-
-## Wymagania
-
-Obowiązkowe: `quickshell`, `qt6-declarative`, `python`, `libarchive` (bsdtar), `polkit` (`pkexec`),
-`libnotify`, `fakeroot`, `glib2`, `desktop-file-utils`, `pacman`. Do budowania: `go`.
-
-Opcjonalne: `flatpak`, `yay` **albo** `paru`, `wine`, `zenity`/`kdialog`, `matugen`, `libjxl`,
-`fuse2`, `hyprland`, `ttf-material-symbols-variable-git`.
-
 ## Uruchamianie
 
 ```sh
 kstore
-# albo:
-appstore
 ```
 
-## Pliki danych użytkownika
+## Nowości w 6.0.0
 
-- ustawienia: `~/.config/appstore/settings.json`
-- pamięć podręczna i kolejka zadań: `~/.cache/appstore/`
-- AppImage i programy przenośne: `~/Applications/`, prefiksy Wine: `~/.local/share/appstore/wine/`
-
-## Zmiany w 5.2.0
-
-- Przygotowano pełne pakowanie `kstore` (`PKGBUILD`, `kstore.desktop`, `kstore.svg`, `aur/`, `aur-git/`, `publish.sh`),
-  kompilujące `appstore-backend` (Go) i instalujące `iconfile.py`/`iconfile.sh`.
-- Naprawiono obsługę `paru` (flagi `--skipreview` zamiast niekompatybilnych flag `yay`).
-- Naprawiono uruchamianie programów CLI (wykrywanie `$TERMINAL` oraz fallback zamiast samego `kitty`).
-- Dodano przycisk ponawiania nieudanych/anulowanych zadań w panelu pobierania.
-- Backend Go: limity czasu HTTP, natychmiastowe kończenie przy 4xx (bez zbędnych ponowień), fallback na 405/416 przy `Range`,
-  czyszczenie `.part`, synchronizacja paska postępu, sprawdzanie `bootId` przy osieroconych zadaniach, pełne usuwanie OSC/ANSI,
-  poprawiona walidacja argumentów w `root-helper`, testy jednostkowe (`go test`).
-- Poprawiono obsługę `XDG_CACHE_HOME`, inicjalizację `tasks.json` przy pierwszym starcie, `flatpak update --noninteractive`
-  z właściwym zakresem (`--user`/`--system`), dzielenie zapytań AUR RPC po 100 pakietów oraz obsługę `hyprctl` poza Hyprlandem.
+- **Pełny rebranding na `KStore`**: `kstore.sh`, `kstore.py`, `kstore-backend`, `target: "kstore"`,
+  tytuł okna `KStore`, powiadomienia `KStore`, ścieżki `~/.config/kstore`, `~/.cache/kstore`,
+  `~/Applications/.kstore.json`, `~/.local/share/kstore/wine` z automatyczną migracją starych danych.
+- **Krytyczna poprawka backendu Go (`spawnWorker`)**: przekazywanie pełnego środowiska (`PATH`, `HOME`,
+  `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`) do procesu `worker` — naprawia błąd
+  `BŁĄD: Flatpak nie jest zainstalowany` oraz wykonywanie zadań `yay`/`paru`/`notify-send`/`zenity`.
+- **Więcej pakietów i lepszy katalog**:
+  - AUR rozszerzone z 2 000 do **5 000** najpopularniejszych pakietów z **automatyczną kategoryzacją**;
+  - GitHub rozszerzony o tematy `appimage`, `linux-app`, `hyprland`, `wayland` (do 500 projektów);
+  - `ARCH_PICKS` rozszerzone z 24 do **~85** popularnych pakietów Arch/CachyOS;
+  - rozszerzona mapa zależności `.deb` (`DEB_MAP`, w tym biblioteki `t64` z Ubuntu 24.04/26.04).
+- **Zestawy startowe (`CollectionsView`)**: 6 gotowych pakietów (*Pakiet Gracza*, *Programista*,
+  *Twórca i Multimedia*, *Codzienny start*, *Hyprland i Wayland*, *AI i Nauka*) z paskiem postępu
+  i instalacją brakujących jednym kliknięciem.
+- **Ulubione**: serduszko w szczegółach i menu karty, półka na stronie głównej i osobny widok w pasku bocznym.
+- **Kopia zapasowa listy aplikacji** (Ustawienia): eksport i import JSON (Arch, AUR, Flatpak, AppImage) z instalacją brakujących.
+- **Filtry i sortowanie**: chip **Zweryfikowane**, sortowanie po **głosach AUR**, liczba głosów w szczegółach.
+- **Menu i pobieranie**: kopiowanie komendy instalacji (`sudo pacman -S` / `yay -S` / `flatpak install`),
+  przycisk **Anuluj kolejkę**, rozwijany podgląd logu w panelu pobierania.
+- **Nowe skróty klawiszowe**: `Ctrl+K`, `Ctrl+1…7`, `Ctrl+R`, `Ctrl+,`.

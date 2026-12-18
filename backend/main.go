@@ -11,7 +11,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "użycie: appstore-backend download|enqueue|cancel|clear|worker|root-helper …")
+		fmt.Fprintln(os.Stderr, "użycie: kstore-backend download|enqueue|cancel|cancel-queued|retry|clear|worker|root-helper …")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

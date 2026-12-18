@@ -70,7 +70,7 @@ Rectangle {
         SText {
             id: title
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "AppStore"
+            text: "KStore"
             font.pixelSize: 40
             font.weight: Font.Bold
             font.letterSpacing: 1.5 + 6 * (1 - appear.t)
@@ -80,7 +80,7 @@ Rectangle {
         }
         SText {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Flathub · AppImage · GitHub · Arch · AUR · Gry"
+            text: "Arch · AUR · Flathub · AppImage · GitHub · Gry  ·  v" + Store.version
             color: Store.colSubtext
             font.pixelSize: 14
             opacity: appear.t

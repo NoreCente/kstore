@@ -25,6 +25,8 @@ Rectangle {
             ["src", "aur", "construction", "AUR", Store.sourceCounts.aur]] },
         { title: "Kategorie", items: Store.categories.slice(1).map(c => ["cat", c[0], c[2], c[1], Store.catCounts[c[0]]]) },
         { title: "Biblioteka", items: [
+            ["page", "collections", "inventory_2", "Zestawy", Store.collections.length || undefined],
+            ["page", "favorites", "favorite", "Ulubione", Store.favoriteItems.length || undefined],
             ["page", "installed", "apps", "Zainstalowane", Store.installed.length || undefined],
             ["page", "updates", "system_update_alt", "Aktualizacje", Store.updateCount || undefined],
             ["page", "files", "upload_file", "Z pliku / GitHuba", Store.localFiles.length || undefined],

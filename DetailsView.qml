@@ -85,6 +85,13 @@ Flickable {
                         font.pixelSize: 13
                         anchors.verticalCenter: parent.verticalCenter
                     }
+                    SText {
+                        visible: (d.it?.votes ?? 0) > 0
+                        text: "·  " + (d.it?.votes ?? 0) + " głosów AUR"
+                        color: Store.colSubtext
+                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
             }
             Column {
@@ -102,6 +109,18 @@ Flickable {
                     anchors.right: parent.right
                     spacing: 6
 
+                    Btn {
+                        visible: d.it !== null
+                        kind: Store.isFavorite(d.it) ? "tonal" : "outlined"
+                        icon: "favorite"
+                        pad: 10
+                        onClicked: Store.toggleFavorite(d.it)
+                    }
+                    Btn {
+                        visible: d.it !== null && Store.installCommand(d.it) !== ""
+                        kind: "outlined"; icon: "terminal"; text: "Kopiuj"
+                        onClicked: Store.copyText(Store.installCommand(d.it))
+                    }
                     Btn {
                         visible: (d.info?.homepage ?? "") !== ""
                         kind: "outlined"; icon: "language"; text: "Strona"

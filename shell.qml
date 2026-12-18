@@ -1,7 +1,7 @@
-// AppStore – sklep z aplikacjami dla Arch + Hyprland + end4-pC
-// Źródła: Flathub, AppImageHub, GitHub, repozytoria Arch, AUR, pliki .deb; strona z grami (Epic, Steam)
+// KStore – sklep z aplikacjami dla Arch / CachyOS + Quickshell
+// Źródła: Arch, AUR, Flathub, AppImageHub, GitHub, zestawy startowe, pliki .deb/.rpm/.exe; gry (Epic, Steam)
 // Układ: górny pasek (zakładki, wyszukiwarka, pobieranie, ustawienia) + zwijany pasek boczny + strony.
-// Uruchamianie: ~/.config/hypr/custom/appstore/appstore.sh   (Super + Shift + I)
+// Uruchamianie: kstore   (albo: /usr/share/kstore/kstore.sh)
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -11,7 +11,7 @@ ShellRoot {
     id: root
 
     IpcHandler {
-        target: "appstore"
+        target: "kstore"
         function search(q: string): void { Store.go("catalog", ""); Store.query = q; Store.runSearch(); }
         function catalog(src: string): void { Store.go("catalog", src === "all" ? "" : src); }
         function filter(q: string): void { Store.query = q; }
@@ -41,7 +41,7 @@ ShellRoot {
 
     FloatingWindow {
         id: win
-        title: "AppStore"
+        title: "KStore"
         implicitWidth: 1320
         implicitHeight: 840
         minimumSize: Qt.size(820, 580)
@@ -65,9 +65,18 @@ ShellRoot {
             focus: true
             Keys.onPressed: event => {
                 const ctrl = event.modifiers & Qt.ControlModifier;
-                if (ctrl && event.key === Qt.Key_F) { topBar.searchField.forceActiveFocus(); topBar.searchField.selectAll(); }
+                if (ctrl && (event.key === Qt.Key_F || event.key === Qt.Key_K)) { topBar.searchField.forceActiveFocus(); topBar.searchField.selectAll(); }
                 else if (ctrl && event.key === Qt.Key_B) Store.set("sidebarCollapsed", !Store.sidebarCollapsed);
                 else if (ctrl && event.key === Qt.Key_D) Store.downloadsOpen = !Store.downloadsOpen;
+                else if (ctrl && event.key === Qt.Key_R) { Store.refreshStatus(); Store.checkUpdates(); Store.loadCollections(); }
+                else if (ctrl && event.key === Qt.Key_Comma) Store.go("settings");
+                else if (ctrl && event.key === Qt.Key_1) Store.go("home");
+                else if (ctrl && event.key === Qt.Key_2) Store.go("catalog", "");
+                else if (ctrl && event.key === Qt.Key_3) Store.go("collections");
+                else if (ctrl && event.key === Qt.Key_4) Store.go("games");
+                else if (ctrl && event.key === Qt.Key_5) Store.go("installed");
+                else if (ctrl && event.key === Qt.Key_6) Store.go("updates");
+                else if (ctrl && event.key === Qt.Key_7) Store.go("settings");
                 else if (ctrl && event.key === Qt.Key_Q) Qt.quit();
                 else if (event.key === Qt.Key_Escape) {
                     if (Store.menuItem) Store.closeMenu();
@@ -168,6 +177,33 @@ ShellRoot {
                     Page {
                         current: Store.page === "catalog" && !Store.details
                         CatalogView { anchors.fill: parent }
+                    }
+                    Page {
+                        current: Store.page === "collections" && !Store.details
+                        CollectionsView { anchors.fill: parent }
+                    }
+                    Page {
+                        current: Store.page === "favorites" && !Store.details
+                        Flickable {
+                            anchors.fill: parent
+                            contentHeight: favCol.implicitHeight + 100
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar {}
+                            Column {
+                                id: favCol
+                                x: 24
+                                width: parent.width - 48
+                                spacing: 14
+                                AppSection {
+                                    title: "Ulubione aplikacje"
+                                    icon: "favorite"
+                                    items: Store.favoriteItems
+                                    emptyText: "Brak ulubionych – kliknij serduszko w szczegółach aplikacji lub w menu karty."
+                                    collapsedRows: 200
+                                }
+                            }
+                        }
                     }
                     Page {
                         current: Store.page === "games" && !Store.details

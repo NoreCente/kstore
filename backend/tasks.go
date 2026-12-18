@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,12 +20,34 @@ func bootID() string {
 	return strings.TrimSpace(string(b))
 }
 
+// ensureEnv gwarantuje, że proces potomny dziedziczy środowisko i zawiera standardowe katalogi w PATH.
+func ensureEnv(base []string) []string {
+	out := make([]string, 0, len(base)+1)
+	hasPath := false
+	for _, kv := range base {
+		if strings.HasPrefix(kv, "PATH=") {
+			hasPath = true
+			val := strings.TrimPrefix(kv, "PATH=")
+			if val == "" {
+				kv = "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin"
+			} else if !strings.Contains(val, "/usr/bin") {
+				kv = "PATH=" + val + ":/usr/local/bin:/usr/bin:/bin"
+			}
+		}
+		out = append(out, kv)
+	}
+	if !hasPath {
+		out = append(out, "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin")
+	}
+	return out
+}
+
 var cacheDir = func() string {
 	d := os.Getenv("XDG_CACHE_HOME")
 	if d == "" {
 		d = filepath.Join(os.Getenv("HOME"), ".cache")
 	}
-	return filepath.Join(d, "appstore")
+	return filepath.Join(d, "kstore")
 }()
 
 var (
@@ -132,18 +155,25 @@ func cmdEnqueue(spec string) (any, error) {
 }
 
 func spawnWorker() {
-	self, _ := os.Executable()
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
 	devnull, err := os.Open(os.DevNull)
 	if err != nil {
 		return
 	}
 	defer devnull.Close()
-	p, err := os.StartProcess(self, []string{self, "worker"}, &os.ProcAttr{
-		Files: []*os.File{devnull, devnull, devnull},
-		Sys:   &syscall.SysProcAttr{Setsid: true},
-	})
-	if err == nil {
-		p.Release()
+	c := exec.Command(self, "worker")
+	// Przekazanie pełnego środowiska (PATH, HOME, DISPLAY, WAYLAND_DISPLAY, DBUS_SESSION_BUS_ADDRESS).
+	// Poprzednio os.StartProcess z Env=nil czyściło cały envp, przez co np. flatpak był „niezainstalowany”.
+	c.Env = ensureEnv(os.Environ())
+	c.Stdin = devnull
+	c.Stdout = devnull
+	c.Stderr = devnull
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := c.Start(); err == nil {
+		_ = c.Process.Release()
 	}
 }
 

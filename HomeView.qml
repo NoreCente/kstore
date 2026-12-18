@@ -15,6 +15,7 @@ Flickable {
         if (Store.apps.length === 0) return;
         shelves = [
             { key: "popular", title: "Popularne", icon: "local_fire_department", cat: "", src: "" },
+            { key: "arch", title: "Popularne w Arch Linux", icon: "inventory_2", cat: "", src: "arch" },
             { key: "games", title: "Gry", icon: "sports_esports", cat: "games", src: "" },
             { key: "graphics", title: "Grafika i zdjęcia", icon: "brush", cat: "graphics", src: "" },
             { key: "multimedia", title: "Muzyka i wideo", icon: "movie", cat: "multimedia", src: "" },
@@ -46,6 +47,44 @@ Flickable {
             width: parent.width
             visible: Store.showHero && Store.featuredItems.length > 0
             height: visible ? 320 : 0
+        }
+
+        // Szybkie wejście do zestawów startowych
+        Rectangle {
+            width: parent.width
+            height: 76
+            radius: Store.r(22)
+            color: Store.colSecondaryContainer
+            Row {
+                anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
+                spacing: 14
+                Rectangle {
+                    width: 44; height: 44; radius: Store.r(14)
+                    color: Store.colPrimary
+                    MIcon { anchors.centerIn: parent; text: "inventory_2"; fill: 1; size: 22; color: Store.colOnPrimary }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    SText { text: "Zestawy startowe"; font.pixelSize: 16; font.weight: Font.Bold; color: Store.colOnSecondaryContainer }
+                    SText { text: "Pakiet Gracza · Programista · Twórca · Hyprland · Codzienny start · AI"; font.pixelSize: 12; color: Store.colOnSecondaryContainer; opacity: 0.85 }
+                }
+            }
+            Btn {
+                anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                kind: "filled"; icon: "arrow_forward"; text: "Zobacz zestawy"
+                onClicked: Store.go("collections")
+            }
+        }
+
+        Shelf {
+            visible: Store.favoriteItems.length > 0
+            width: col.width
+            title: "Ulubione"
+            icon: "favorite"
+            category: ""
+            source: ""
+            items: Store.favoriteItems.slice(0, 18)
         }
 
         Repeater {

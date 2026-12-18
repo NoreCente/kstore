@@ -14,8 +14,10 @@ Item {
     readonly property var actions: !it ? [] : [
         inst ? ["open_in_new", "Otwórz", () => Store.launch(inst)] : ["download", "Zainstaluj", () => Store.enqueue("install", it)],
         ["info", "Szczegóły", () => Store.openDetails(it)],
+        ["favorite", Store.isFavorite(it) ? "Usuń z ulubionych" : "Dodaj do ulubionych", () => Store.toggleFavorite(it)],
         inst ? ["delete", "Odinstaluj", () => Store.enqueue("remove", inst), true] : null,
         (it.variants?.length ?? 1) > 1 ? ["hub", "Wybierz źródło…", () => Store.openDetails(it)] : null,
+        ["terminal", "Kopiuj komendę instalacji", () => Store.copyText(Store.installCommand(it))],
         ["content_copy", "Kopiuj nazwę pakietu", () => Store.copyText(it.id)],
         it.homepage ? ["language", "Strona projektu", () => Store.openUrl(it.homepage)] : null
     ].filter(x => x !== null)

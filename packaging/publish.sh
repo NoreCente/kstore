@@ -74,7 +74,7 @@ fi
 if ! gh repo view "$REPO" >/dev/null 2>&1; then
     echo "== Tworzę publiczne repozytorium GitHub: $REPO"
     gh repo create "$REPO" --public --source . --remote origin --push \
-        --description "KStore (AppStore) – sklep z aplikacjami dla Arch/CachyOS + Quickshell: pacman, AUR, Flathub, AppImage, GitHub, .deb/.rpm/.exe"
+        --description "KStore – sklep z aplikacjami dla Arch/CachyOS + Quickshell: pacman, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe"
 else
     git remote get-url origin >/dev/null 2>&1 || git remote add origin "$URL.git"
     git push -u origin main

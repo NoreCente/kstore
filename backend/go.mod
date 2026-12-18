@@ -1,3 +1,3 @@
-module appstore
+module kstore
 
 go 1.27.4

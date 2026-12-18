@@ -1,4 +1,4 @@
-// Ustawienia AppStore – zakładki po lewej, karty z opcjami po prawej (zapis: settings.json)
+// Ustawienia KStore – zakładki po lewej, karty z opcjami po prawej (zapis: settings.json)
 import QtQuick
 import QtQuick.Controls
 
@@ -394,17 +394,54 @@ Item {
                     width: parent.width
                     spacing: 16
                     Card {
-                        title: "AppStore"
-                        SettingRow { icon: "storefront"; title: "Wersja 3"; subtitle: Store.catalog.length + " pozycji w katalogu, " + Store.apps.length + " aplikacji po scaleniu źródeł" }
+                        title: "Kopia zapasowa listy aplikacji"
+                        SettingRow {
+                            icon: "save"
+                            title: "Eksportuj zainstalowane pakiety"
+                            subtitle: Store.backupInfo?.counts
+                                ? "Zapisano: " + Store.backupInfo.counts.arch + " Arch · " + Store.backupInfo.counts.aur + " AUR · " + Store.backupInfo.counts.flatpak + " Flatpak (" + Store.backupInfo.path.replace(Store.home, "~") + ")"
+                                : "Zapisuje listę pakietów Arch, AUR, Flatpak i AppImage do pliku JSON w ~/.config/kstore"
+                            Btn { kind: "tonal"; icon: "download"; text: "Eksportuj"; busy: Store.backupLoading; onClicked: Store.exportBackup() }
+                        }
+                        SettingRow {
+                            icon: "restore"
+                            title: "Wczytaj i przywróć z kopii"
+                            subtitle: Store.backupInfo?.missing !== undefined
+                                ? "W kopii brakuje teraz " + Store.backupInfo.missing.length + " z " + Store.backupInfo.total + " pakietów"
+                                : "Wybierz plik backup-*.json, aby sprawdzić i doinstalować brakujące aplikacje"
+                            Row {
+                                spacing: 8
+                                Btn {
+                                    visible: (Store.backupInfo?.missing?.length ?? 0) > 0
+                                    kind: "filled"; icon: "install_desktop"; text: "Doinstaluj (" + (Store.backupInfo?.missing?.length ?? 0) + ")"
+                                    onClicked: Store.installBackupMissing()
+                                }
+                                Btn { kind: "outlined"; icon: "folder_open"; text: "Wczytaj…"; busy: Store.backupLoading; onClicked: Store.importBackup() }
+                            }
+                        }
+                    }
+                    Card {
+                        title: "KStore"
+                        SettingRow { icon: "storefront"; title: "Wersja " + Store.version; subtitle: Store.catalog.length + " pozycji w katalogu, " + Store.apps.length + " aplikacji po scaleniu źródeł" }
                         SettingRow { icon: "folder"; title: "Pliki programu"; subtitle: Store.dir.replace(Store.home, "~") }
                         SettingRow { icon: "tune"; title: "Ustawienia"; subtitle: Store.settingsPath.replace(Store.home, "~") }
-                        SettingRow { icon: "rocket_launch"; title: "AppImage"; subtitle: "~/Applications (wpisy w menu: ~/.local/share/applications/appimage-*.desktop)" }
-                        SettingRow { icon: "database"; title: "Pamięć podręczna i kolejka"; subtitle: "~/.cache/appstore" }
+                        SettingRow { icon: "rocket_launch"; title: "AppImage"; subtitle: "~/Applications (wpisy w menu: ~/.local/share/applications/kstore-*.desktop)" }
+                        SettingRow { icon: "database"; title: "Pamięć podręczna i kolejka"; subtitle: "~/.cache/kstore" }
                     }
                     Card {
                         title: "Skróty klawiszowe"
                         Repeater {
-                            model: [["Super + Shift + I", "Otwórz AppStore"], ["Ctrl + F", "Szukaj"], ["Ctrl + B", "Zwiń / rozwiń pasek boczny"], ["Ctrl + D", "Panel pobierania"], ["Esc", "Wróć / zamknij"], ["Ctrl + Q", "Zamknij AppStore"]]
+                            model: [
+                                ["Super + Shift + I", "Otwórz KStore"],
+                                ["Ctrl + F / Ctrl + K", "Szukaj"],
+                                ["Ctrl + 1…7", "Przełącz zakładki (Odkrywaj → Ustawienia)"],
+                                ["Ctrl + R", "Sprawdź aktualizacje i status"],
+                                ["Ctrl + ,", "Ustawienia"],
+                                ["Ctrl + B", "Zwiń / rozwiń pasek boczny"],
+                                ["Ctrl + D", "Panel pobierania"],
+                                ["Esc", "Wróć / zamknij"],
+                                ["Ctrl + Q", "Zamknij KStore"]
+                            ]
                             SettingRow {
                                 id: krow
                                 required property var modelData
@@ -428,7 +465,7 @@ Item {
                         SettingRow {
                             icon: "window"
                             title: "Wine"
-                            subtitle: Store.status.wine === false ? "Nie jest zainstalowany" : "Programy .exe i .msi przez Wine (prefiksy w ~/.local/share/appstore/wine)"
+                            subtitle: Store.status.wine === false ? "Nie jest zainstalowany" : "Programy .exe i .msi przez Wine (prefiksy w ~/.local/share/kstore/wine)"
                         }
                         SettingRow {
                             icon: "extension"
@@ -465,7 +502,7 @@ Item {
                         SettingRow {
                             icon: "drag_pan"
                             title: "Przeciągnij i upuść"
-                            subtitle: "Upuść plik w dowolnym miejscu okna AppStore, żeby go zainstalować"
+                            subtitle: "Upuść plik w dowolnym miejscu okna KStore, żeby go zainstalować"
                             Btn { kind: "tonal"; icon: "folder_open"; text: "Wybierz plik…"; onClicked: Store.pickFile() }
                         }
                     }
