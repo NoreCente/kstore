@@ -106,18 +106,24 @@ if [ "$PUSH_PACMAN_REPO" -eq 1 ]; then
     PKG="kstore-$VER-$REL-$ARCH.pkg.tar.zst"
     echo "== Buduję pakiet $PKG i aktualizuję wydanie repo"
     rm -f ./*.pkg.tar.*
-    makepkg -f --noconfirm
+    makepkg -fc --noconfirm
     R=$(mktemp -d)
     trap 'rm -f "$TMP_TAR"; rm -rf "$R"' EXIT
     cp "$PKG" "$R/"
-    ( cd "$R" && repo-add -q kstore.db.tar.gz "$PKG" && cp -L kstore.db a && mv a kstore.db && cp -L kstore.files a && mv a kstore.files )
-    gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
-        gh release create "$TAG" --repo "$REPO" --title "KStore $VER" --notes "Instalacja: yay -S kstore" "$R/$PKG"
-    gh release view repo --repo "$REPO" >/dev/null 2>&1 || \
-        gh release create repo --repo "$REPO" --title "Repozytorium pacmana [kstore]" \
-            --notes "Opcjonalnie w /etc/pacman.conf: [kstore] / SigLevel = Optional TrustAll / Server = $URL/releases/download/repo"
+    ( cd "$R" && sha256sum "$PKG" > "$PKG.sha256" && repo-add -q kstore.db.tar.gz "$PKG" && cp -L kstore.db a && mv a kstore.db && cp -L kstore.files a && mv a kstore.files )
+    if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+        gh release create "$TAG" --repo "$REPO" --latest --title "KStore $VER" \
+            --notes "Instalacja jednym poleceniem: \`curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh\`" \
+            "$R/$PKG" "$R/$PKG.sha256"
+    else
+        gh release upload "$TAG" --repo "$REPO" --clobber "$R/$PKG" "$R/$PKG.sha256"
+    fi
+    if ! gh release view repo --repo "$REPO" >/dev/null 2>&1; then
+        gh release create repo --repo "$REPO" --latest=false --title "Repozytorium pacmana [kstore]" \
+            --notes "Dodaj do /etc/pacman.conf (lub uruchom install.sh --repo): [kstore] / SigLevel = Optional TrustAll / Server = $URL/releases/download/repo"
+    fi
     gh release upload repo --repo "$REPO" --clobber \
-        "$R/kstore.db" "$R/kstore.files" "$R/kstore.db.tar.gz" "$R/kstore.files.tar.gz" "$R/$PKG"
+        "$R/kstore.db" "$R/kstore.files" "$R/kstore.db.tar.gz" "$R/kstore.files.tar.gz" "$R/$PKG" "$R/$PKG.sha256"
 fi
 
 push_aur_dir() {

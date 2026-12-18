@@ -7,40 +7,64 @@ Windows `.exe`/`.msi` przez Wine. Kolory z tapety (Material You), równoległe p
 Nazwa pakietu: **`kstore`** (z aliasem `/usr/bin/appstore` oraz zgodnością danych w `~/.config/appstore`
 i `~/.cache/appstore`).
 
-## Instalacja z AUR (`yay`)
+## Szybka instalacja przez `curl` (bez konta AUR)
 
-Po opublikowaniu pakietu w AUR:
+Gotowy pakiet z najnowszego wydania GitHub (z weryfikacją `sha256sum`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh
+```
+
+Budowanie lokalnie ze źródeł (`git` + `makepkg`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh -s -- --source
+```
+
+## Instalacja i aktualizacje przez `yay kstore` / `pacman` (bez konta AUR)
+
+Dodaje własne repozytorium `[kstore]` hostowane na GitHub Releases i instaluje pakiet (po tym działają
+`yay kstore`, `yay -S kstore` oraz aktualizacje przez `yay -Syu` / `sudo pacman -Syu`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh -s -- --repo
+```
+
+Ręcznie w `/etc/pacman.conf`:
+
+```ini
+[kstore]
+SigLevel = Optional TrustAll
+Server = https://github.com/RedPands2221/kstore/releases/download/repo
+```
+
+*(Uwaga bezpieczeństwa: repozytorium GitHub Releases jest bez podpisu GPG — jeśli chcesz, później możesz dodać podpisywanie kluczem.)*
+
+## Instalacja ręczna przez `git`
+
+```sh
+git clone https://github.com/RedPands2221/kstore.git
+cd kstore/packaging
+makepkg -si
+```
+
+## Instalacja z AUR (opcjonalnie, gdy rejestracja w AUR będzie otwarta)
 
 ```sh
 yay -S kstore
-# albo wyszukaj i wybierz:
-yay kstore
 # wersja rozwojowa z gałęzi main:
 yay -S kstore-git
 ```
 
-## Budowanie i instalacja lokalna (`.pkg.tar.zst`)
+## Publikacja wydań
 
 ```sh
-cd packaging
-makepkg -si
+# Wydanie GitHub + gotowy pakiet + baza pacmana [kstore] (działa bez AUR):
+./packaging/publish.sh --pacman-repo
+
+# Dodatkowo do AUR (gdy konto/klucz SSH w AUR są aktywne):
+./packaging/publish.sh --pacman-repo --aur
 ```
-
-## Publikacja na GitHub + AUR (aby działało `yay kstore`)
-
-Wymagania: konto GitHub + `github-cli` (`gh auth login`), konto na https://aur.archlinux.org z dodanym
-kluczem SSH (`~/.ssh/id_ed25519.pub`).
-
-```sh
-# 1. Zatwierdź zmiany w git (w katalogu głównym projektu)
-git add . && git commit -m "KStore 5.2.0"
-
-# 2. Opublikuj repozytorium i tag na GitHub + wypchnij pakiet kstore do AUR
-KSTORE_REPO=TWOJ_LOGIN/kstore ./packaging/publish.sh --aur
-```
-
-Opcjonalnie `--aur-git` wypycha też `kstore-git`, a `--pacman-repo` tworzy rolujące wydanie `repo`
-z bazą pacmana `[kstore]` na GitHub Releases.
 
 ## Wymagania
 
