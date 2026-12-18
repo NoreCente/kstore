@@ -143,9 +143,15 @@ push_aur_dir() {
     rm -rf "$tmp"
 }
 
-[ "$PUSH_AUR" -eq 1 ] && push_aur_dir aur kstore
-[ "$PUSH_AUR_GIT" -eq 1 ] && push_aur_dir aur-git kstore-git
+if [ "$PUSH_AUR" -eq 1 ]; then
+    push_aur_dir aur kstore
+fi
+if [ "$PUSH_AUR_GIT" -eq 1 ]; then
+    push_aur_dir aur-git kstore-git
+fi
 
 echo
 echo "Gotowe: $URL"
-[ "$PUSH_AUR" -eq 1 ] && echo "Teraz na dowolnym Arch/CachyOS:  yay -S kstore"
+if [ "$PUSH_AUR" -eq 1 ]; then
+    echo "Teraz na dowolnym Arch/CachyOS:  yay -S kstore"
+fi
