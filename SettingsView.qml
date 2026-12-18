@@ -7,8 +7,8 @@ Item {
     property int tab: 0
     readonly property var swatches: ["#6750a4", "#3d6ff0", "#0288d1", "#00897b", "#2e7d32", "#9e9d24",
         "#f9a825", "#ef6c00", "#d32f2f", "#c2185b", "#8e24aa", "#6d4c41", "#546e7a"]
-    readonly property var tabsModel: [["palette", "Wygląd", "Kolory, tryb, przezroczystość"], ["dashboard", "Układ", "Okno, strona główna, karty"],
-        ["hub", "Źródła", "Kolejność i włączanie źródeł"], ["download", "Pobieranie", "Powiadomienia i aktualizacje"], ["info", "Informacje", "Ścieżki i skróty"], ["window", "Wine i pliki", "Programy Windows (.exe)"]]
+    readonly property var tabsModel: [["palette", "Wygląd", "Kolory, styl szkła, poświata"], ["dashboard", "Układ", "Okno, karuzela, karty, pasek"],
+        ["hub", "Źródła", "Kolejność i włączanie źródeł"], ["download", "Aktualizacje", "KStore auto-update i pobieranie"], ["info", "Kopia i Info", "Backup, ścieżki, skróty"], ["window", "Wine i pliki", "Programy Windows (.exe)"]]
 
     // ---------- zakładki
     Column {
@@ -80,6 +80,22 @@ Item {
                             }
                         }
                         Flow {
+                            width: parent.width
+                            spacing: 8
+                            leftPadding: 40
+                            bottomPadding: 4
+                            Repeater {
+                                model: Store.colorPresets
+                                Chip {
+                                    required property var modelData
+                                    text: modelData[1]
+                                    icon: "circle"
+                                    checked: Store.themeSource === "accent" && Store.accent.toLowerCase() === modelData[2]
+                                    onClicked: Store.applyPreset(modelData[2])
+                                }
+                            }
+                        }
+                        Flow {
                             visible: Store.themeSource === "accent"
                             width: parent.width
                             spacing: 10
@@ -129,7 +145,38 @@ Item {
                             }
                         }
                     }
-                            Card {
+                    Card {
+                        title: "Styl powierzchni i efekty (7.0)"
+                        SettingRow {
+                            icon: "layers"
+                            title: "Styl paneli i kart"
+                            subtitle: "Glass dodaje półprzezroczystą głębię, Tonal używa warstw Material 3, Solid jest w pełni kryjący"
+                            Segmented {
+                                options: [["glass", "Glass", "blur_on"], ["tonal", "Tonal", "layers"], ["solid", "Solid", "crop_square"]]
+                                value: Store.bgStyle
+                                onPicked: v => Store.set("bgStyle", v)
+                            }
+                        }
+                        SettingRow {
+                            icon: "border_style"
+                            title: "Szklane obramowania"
+                            subtitle: "Delikatna ramka wokół paneli, paska zakładek i kart"
+                            Toggle { checked: Store.glassBorders; onToggled: Store.set("glassBorders", !Store.glassBorders) }
+                        }
+                        SettingRow {
+                            icon: "flare"
+                            title: "Poświata akcentu na kartach"
+                            subtitle: "Subtelny blask w kolorze motywu po najechaniu na kartę"
+                            Toggle { checked: Store.accentGlow; onToggled: Store.set("accentGlow", !Store.accentGlow) }
+                        }
+                        SettingRow {
+                            icon: "animation"
+                            title: "Animacje interfejsu"
+                            subtitle: "Płynne przejścia stron, kart i karuzeli"
+                            Toggle { checked: Store.animations; onToggled: Store.set("animations", !Store.animations) }
+                        }
+                    }
+                    Card {
                         title: "Przezroczystość"
                         SettingRow {
                             icon: "blur_on"
@@ -168,6 +215,34 @@ Item {
                             subtitle: "Wyłączone – zakładki zaraz obok logo"
                             Toggle { checked: Store.tabsCentered; onToggled: Store.set("tabsCentered", !Store.tabsCentered) }
                         }
+                        SettingRow {
+                            icon: "bottom_panel_open"
+                            title: "Dolny pasek stanu"
+                            subtitle: "Pokazuje status Arch/AUR/Flatpak/Wine, postęp i nową wersję KStore"
+                            Toggle { checked: Store.showStatusBar; onToggled: Store.set("showStatusBar", !Store.showStatusBar) }
+                        }
+                        SettingRow {
+                            icon: "home"
+                            title: "Strona startowa"
+                            subtitle: "Który widok otwiera się po uruchomieniu KStore"
+                            Segmented {
+                                options: [["home", "Odkrywaj"], ["catalog", "Katalog"], ["collections", "Zestawy"], ["updates", "Aktualizacje"]]
+                                value: Store.defaultStartPage
+                                onPicked: v => Store.set("defaultStartPage", v)
+                            }
+                        }
+                        SettingRow {
+                            icon: "favorite"
+                            title: "Szybkie serduszko na kartach"
+                            subtitle: "Pokazuje przycisk ulubionych po najechaniu kursorem"
+                            Toggle { checked: Store.showQuickActions; onToggled: Store.set("showQuickActions", !Store.showQuickActions) }
+                        }
+                        SettingRow {
+                            icon: "verified"
+                            title: "Odznaki i głosy AUR na kartach"
+                            subtitle: "Wyświetla gwiazdki GitHub, głosy AUR i ikonę weryfikacji"
+                            Toggle { checked: Store.showCardVotes; onToggled: Store.set("showCardVotes", !Store.showCardVotes) }
+                        }
                     }
                     Card {
                         title: "Strona główna"
@@ -176,6 +251,21 @@ Item {
                             title: "Karuzela polecanych"
                             subtitle: "Duże banery z popularnymi aplikacjami z Flathub"
                             Toggle { checked: Store.showHero; onToggled: Store.set("showHero", !Store.showHero) }
+                        }
+                        SettingRow {
+                            visible: Store.showHero
+                            icon: "play_circle"
+                            title: "Autoodtwarzanie karuzeli"
+                            subtitle: "Automatyczna zmiana slajdu co wybrany czas (pauza pod kursorem)"
+                            Segmented {
+                                options: [["0", "Wył."], ["4", "4 s"], ["6", "6 s"], ["10", "10 s"]]
+                                value: Store.heroAutoPlay ? String(Store.heroInterval) : "0"
+                                onPicked: v => {
+                                    const n = parseInt(v);
+                                    Store.set("heroAutoPlay", n > 0);
+                                    Store.set("heroInterval", n);
+                                }
+                            }
                         }
                         SText { text: "Półki"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Store.colOnSurfaceVariant; topPadding: 6 }
                         Flow {
@@ -334,6 +424,61 @@ Item {
                     width: parent.width
                     spacing: 16
                     Card {
+                        title: "Aktualizacje samego KStore (Auto-Update)"
+                        SettingRow {
+                            icon: "system_update"
+                            title: Store.selfUpdatedNeedsRestart
+                                ? "Zaktualizowano – wymagany restart"
+                                : (Store.selfUpdate?.hasUpdate
+                                    ? "Dostępna nowa wersja: " + Store.selfUpdate.latest
+                                    : "Masz wersję " + Store.version)
+                            subtitle: Store.selfUpdate?.notes
+                                ? Store.selfUpdate.notes.split("\n")[0]
+                                : "Sprawdza GitHub Releases i weryfikuje SHA-256 przed instalacją"
+                            Row {
+                                spacing: 8
+                                Btn {
+                                    kind: "outlined"; icon: "refresh"; text: "Sprawdź"
+                                    busy: Store.selfChecking
+                                    onClicked: Store.checkSelfUpdate(true)
+                                }
+                                Btn {
+                                    visible: Store.selfUpdate?.hasUpdate ?? false
+                                    kind: "filled"; icon: "download"; text: "Zaktualizuj"
+                                    onClicked: Store.installSelfUpdate()
+                                }
+                                Btn {
+                                    visible: Store.selfUpdatedNeedsRestart
+                                    kind: "filled"; icon: "restart_alt"; text: "Restart"
+                                    onClicked: Store.restartApp()
+                                }
+                            }
+                        }
+                        SettingRow {
+                            icon: "schedule"
+                            title: "Automatyczne sprawdzanie nowych wersji KStore"
+                            subtitle: "Sprawdza GitHub przy uruchomieniu i okresowo w tle"
+                            Toggle { checked: Store.selfAutoCheck; onToggled: Store.set("selfAutoCheck", !Store.selfAutoCheck) }
+                        }
+                        SettingRow {
+                            icon: "auto_mode"
+                            title: "Automatycznie instaluj aktualizacje KStore"
+                            subtitle: "Po wykryciu nowej wersji pobierze pakiet, zweryfikuje SHA-256 i uruchomi okno hasła"
+                            Toggle { checked: Store.selfAutoUpdate; onToggled: Store.set("selfAutoUpdate", !Store.selfAutoUpdate) }
+                        }
+                        SettingRow {
+                            visible: Store.selfAutoCheck
+                            icon: "timer"
+                            title: "Interwał sprawdzania KStore"
+                            subtitle: "Jak często szukać nowej wersji w tle"
+                            Segmented {
+                                options: [["1", "1 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]]
+                                value: String(Store.selfCheckHours)
+                                onPicked: v => Store.set("selfCheckHours", parseInt(v))
+                            }
+                        }
+                    }
+                    Card {
                         title: "Pobieranie"
                         SettingRow {
                             icon: "notifications"
@@ -422,7 +567,16 @@ Item {
                     }
                     Card {
                         title: "KStore"
-                        SettingRow { icon: "storefront"; title: "Wersja " + Store.version; subtitle: Store.catalog.length + " pozycji w katalogu, " + Store.apps.length + " aplikacji po scaleniu źródeł" }
+                        SettingRow {
+                            icon: "storefront"
+                            title: "Wersja " + Store.version
+                            subtitle: Store.catalog.length + " pozycji w katalogu, " + Store.apps.length + " aplikacji po scaleniu źródeł"
+                            Row {
+                                spacing: 8
+                                Btn { kind: "outlined"; icon: "restart_alt"; text: "Restart"; onClicked: Store.restartApp() }
+                                Btn { kind: "tonal"; icon: "settings_backup_restore"; text: "Domyślne"; onClicked: Store.resetSettings() }
+                            }
+                        }
                         SettingRow { icon: "folder"; title: "Pliki programu"; subtitle: Store.dir.replace(Store.home, "~") }
                         SettingRow { icon: "tune"; title: "Ustawienia"; subtitle: Store.settingsPath.replace(Store.home, "~") }
                         SettingRow { icon: "rocket_launch"; title: "AppImage"; subtitle: "~/Applications (wpisy w menu: ~/.local/share/applications/kstore-*.desktop)" }

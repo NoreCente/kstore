@@ -77,6 +77,33 @@ class TestKStore(unittest.TestCase):
         txt = "\x1b[31merr\x1b[0m \x1b]3008;end=abc\x1b\\ok"
         self.assertEqual(kstore.RE_ANSI.sub("", txt), "err ok")
 
+    def test_version_tuple(self):
+        self.assertGreater(kstore.version_tuple("7.0.1"), kstore.version_tuple("7.0.0"))
+        self.assertGreater(kstore.version_tuple("7.0.0"), kstore.version_tuple("6.0.1"))
+        self.assertEqual(kstore.version_tuple("v7.0"), (7, 0, 0))
+
+    def test_self_check_detects_update(self):
+        orig = kstore.http_json
+        try:
+            kstore.http_json = lambda *a, **kw: {
+                "tag_name": "v7.2.0",
+                "body": "Nowe funkcje",
+                "published_at": "2026-12-20T12:00:00Z",
+                "html_url": "https://example.test/release",
+                "assets": [
+                    {"name": "kstore-7.2.0-1-x86_64.pkg.tar.zst", "browser_download_url": "https://example.test/pkg"},
+                    {"name": "kstore-7.2.0-1-x86_64.pkg.tar.zst.sha256", "browser_download_url": "https://example.test/sha"},
+                ],
+            }
+            res = kstore.cmd_self_check("7.0.0")
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["hasUpdate"])
+            self.assertEqual(res["latest"], "7.2.0")
+            res_same = kstore.cmd_self_check("7.2.0")
+            self.assertFalse(res_same["hasUpdate"])
+        finally:
+            kstore.http_json = orig
+
 
 if __name__ == "__main__":
     unittest.main()

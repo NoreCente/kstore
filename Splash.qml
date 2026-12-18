@@ -1,103 +1,125 @@
-// Ekran startowy: animowane logo, nazwa i postęp wczytywania katalogu
+// Ekran powitalny KStore 7.0: świetlista aura, animowane logo, pigułki źródeł i postęp
 import QtQuick
 
 Rectangle {
     id: sp
-    property bool active: true
+    property bool active: Store.showSplash
+    anchors.fill: parent
     color: Store.colBackground
+    z: 900
     opacity: active ? 1 : 0
-    scale: active ? 1 : 1.06
-    visible: opacity > 0
-    Behavior on opacity { NumberAnimation { duration: Store.dur(450); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: Store.dur(550); easing.type: Easing.OutCubic } }
-    MouseArea { anchors.fill: parent; hoverEnabled: true }
+    scale: active ? 1 : 1.04
+    visible: opacity > 0.01
+    Behavior on opacity { NumberAnimation { duration: Store.dur(480); easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: Store.dur(480); easing.type: Easing.OutCubic } }
 
-    // delikatne „bańki” w tle
-    Repeater {
-        model: 3
-        Rectangle {
-            required property int index
-            width: 420 + index * 160; height: width; radius: width / 2
-            anchors.centerIn: parent
-            color: "transparent"
-            border.width: 1.5
-            border.color: Qt.alpha(Store.colPrimary, 0.10 - index * 0.025)
-            scale: pulse.s + index * 0.03
+    // Ambientowa poświata w kolorze akcentu
+    Rectangle {
+        anchors.centerIn: parent
+        width: 520; height: 520; radius: 260
+        color: Qt.alpha(Store.colPrimary, 0.1)
+        opacity: sp.visible ? 1 : 0
+        SequentialAnimation on scale {
+            running: sp.visible; loops: Animation.Infinite
+            NumberAnimation { from: 0.92; to: 1.08; duration: 2400; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 1.08; to: 0.92; duration: 2400; easing.type: Easing.InOutSine }
         }
     }
-    QtObject { id: pulse; property real s: 0.9 }
-    SequentialAnimation {
-        running: sp.visible; loops: Animation.Infinite
-        NumberAnimation { target: pulse; property: "s"; to: 1.05; duration: 1600; easing.type: Easing.InOutSine }
-        NumberAnimation { target: pulse; property: "s"; to: 0.9; duration: 1600; easing.type: Easing.InOutSine }
+    Rectangle {
+        anchors.centerIn: parent
+        width: 340; height: 340; radius: 170
+        color: Qt.alpha(Store.colPrimaryContainer, 0.26)
     }
 
     Column {
         anchors.centerIn: parent
-        spacing: 22
+        spacing: 18
 
         Item {
-            id: logo
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 132; height: 132
-            property real t: 0
-            NumberAnimation on t { from: 0; to: 1; duration: 900; easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial }
-            scale: 0.4 + 0.6 * t
-            opacity: t
-            // dwa obracające się zaokrąglone kształty (jak „ciasteczko” Material 3 Expressive)
+            width: 140; height: 140
             Rectangle {
                 anchors.centerIn: parent
-                width: 120; height: 120; radius: Store.r(40)
+                width: 132; height: 132; radius: Store.r(44)
+                color: "transparent"
+                border.width: 2
+                border.color: Qt.alpha(Store.colPrimary, 0.35)
+                RotationAnimation on rotation { from: 0; to: 360; duration: 12000; loops: Animation.Infinite; running: sp.visible }
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: 112; height: 112; radius: Store.r(36)
                 color: Store.colPrimaryContainer
-                RotationAnimation on rotation { from: 0; to: 360; duration: 9000; loops: Animation.Infinite; running: sp.visible }
+                RotationAnimation on rotation { from: 0; to: -360; duration: 9000; loops: Animation.Infinite; running: sp.visible }
             }
             Rectangle {
                 anchors.centerIn: parent
-                width: 104; height: 104; radius: Store.r(34)
-                color: Store.colPrimary
-                rotation: 45
-                RotationAnimation on rotation { from: 45; to: -315; duration: 6000; loops: Animation.Infinite; running: sp.visible }
-            }
-            MIcon {
-                anchors.centerIn: parent
-                text: "storefront"
-                fill: 1
-                size: 54
-                color: Store.colOnPrimary
+                width: 96; height: 96; radius: Store.r(30)
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Store.colPrimary }
+                    GradientStop { position: 1.0; color: Store.mix(Store.colPrimary, Store.colPrimaryContainer, 0.55) }
+                }
+                rotation: 12
+                MIcon {
+                    anchors.centerIn: parent
+                    rotation: -12
+                    text: "storefront"
+                    fill: 1
+                    size: 48
+                    color: Store.colOnPrimary
+                }
             }
         }
 
-        SText {
-            id: title
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "KStore"
-            font.pixelSize: 40
-            font.weight: Font.Bold
-            font.letterSpacing: 1.5 + 6 * (1 - appear.t)
+            spacing: 10
             opacity: appear.t
             QtObject { id: appear; property real t: 0 }
-            NumberAnimation { target: appear; property: "t"; from: 0; to: 1; duration: 900; running: true; easing.type: Easing.OutCubic }
+            NumberAnimation { target: appear; property: "t"; from: 0; to: 1; duration: 800; running: true; easing.type: Easing.OutCubic }
+            SText {
+                text: "KStore"
+                font.pixelSize: 44
+                font.weight: Font.Bold
+                font.letterSpacing: 1.2 + 5 * (1 - appear.t)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: vt.implicitWidth + 16; height: 26; radius: 13
+                color: Store.colPrimaryContainer
+                SText { id: vt; anchors.centerIn: parent; text: "7.0"; font.pixelSize: 13; font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
+            }
         }
-        SText {
+
+        Flow {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Arch · AUR · Flathub · AppImage · GitHub · Gry  ·  v" + Store.version
-            color: Store.colSubtext
-            font.pixelSize: 14
+            width: Math.min(sp.width - 80, 520)
+            spacing: 6
             opacity: appear.t
+            Repeater {
+                model: ["Arch", "AUR", "Flathub", "AppImage", "GitHub", "Zestawy", "Auto-Update"]
+                Rectangle {
+                    required property string modelData
+                    width: pt.implicitWidth + 16; height: 24; radius: 12
+                    color: Qt.alpha(Store.colLayer2, 0.85)
+                    border.width: 1; border.color: Store.colCardBorder
+                    SText { id: pt; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 11; font.weight: Font.Medium; color: Store.colOnSurfaceVariant }
+                }
+            }
         }
-        // pasek postępu nieokreślonego
+
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 220; height: 6; radius: 3
-            color: Qt.alpha(Store.colPrimary, 0.18)
+            width: 240; height: 6; radius: 3
+            color: Qt.alpha(Store.colPrimary, 0.16)
             clip: true
             Rectangle {
-                id: bar
-                width: 80; height: parent.height; radius: 3
+                width: 86; height: parent.height; radius: 3
                 color: Store.colPrimary
                 SequentialAnimation on x {
                     running: sp.visible; loops: Animation.Infinite
-                    NumberAnimation { from: -80; to: 220; duration: 1100; easing.type: Easing.InOutCubic }
+                    NumberAnimation { from: -86; to: 240; duration: 1050; easing.type: Easing.InOutCubic }
                 }
             }
         }

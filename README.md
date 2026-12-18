@@ -53,6 +53,21 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.0.0
+
+- **Automatyczne aktualizacje samego KStore (`self-check` / `self-update`)**:
+  - sprawdzanie najnowszej wersji na GitHub Releases przy starcie i cyklicznie (`1 h / 6 h / 12 h / 24 h`),
+  - weryfikacja **SHA-256** przed instalacją przez `pkexec pacman -U`,
+  - opcja pełnego auto-update, pigułka nowej wersji w górnym pasku, baner na stronie głównej i przycisk **Restart**.
+- **Przebudowany wygląd (Glass / Tonal / Solid)**:
+  - nowy ekran powitalny **KStore 7.0**, ambientowa aura, pigułki źródeł i odznaka wersji;
+  - przeprojektowany `HomeView` (baner „Co nowego”, 4 kafelki statystyk, gradientowy baner zestawów);
+  - dolny **pasek stanu** (`Arch`, `AUR`/`yay`/`paru`, `Flatpak`, `Wine`, bieżące pobieranie, status wersji KStore);
+  - szklane obramowania, subtelna poświata akcentu na kartach, aktywny znacznik w pasku bocznym, szybkie serduszko ulubionych i głosy AUR na kartach;
+  - **7 gotowych presetów kolorystycznych** (*Fiolet, Ocean, Szmaragd, Bursztyn, Różany, Nord, Grafit*) obok tapety i własnego HEX.
+- **Pełne opcje w Ustawieniach**: wybór stylu powierzchni, szklane obramowania, poświata, strona startowa, autoodtwarzanie karuzeli (`Wył. / 4 / 6 / 10 s`), pasek stanu, szybkie akcje i głosy na kartach, przycisk **Przywróć domyślne** i **Restart**.
+- **Pakiety Antigravity (6.0.1+)**: `antigravity`, `antigravity-cli`, `antigravity-ide` w katalogu oraz zestawach *Programista* i *AI i Nauka*.
+
 ## Nowości w 6.0.0
 
 - **Pełny rebranding na `KStore`**: `kstore.sh`, `kstore.py`, `kstore-backend`, `target: "kstore"`,

@@ -9,7 +9,9 @@ Rectangle {
     width: collapsed ? 76 : 244
     Behavior on width { NumberAnimation { duration: Store.dur(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
     radius: Store.r(26)
-    color: Qt.alpha(Store.colLayer1, Math.min(1, Store.bgAlpha + 0.1))
+    color: Store.colPanelBg
+    border.width: Store.glassBorders ? 1 : 0
+    border.color: Store.colPanelBorder
     clip: true
 
     function fmt(n) { return (n ?? 0).toLocaleString(Qt.locale("pl_PL"), "f", 0); }
@@ -126,6 +128,13 @@ Rectangle {
                             radius: 20
                             color: active ? Store.colSecondaryContainer : ema.containsMouse ? Qt.alpha(Store.colOnSurface, 0.07) : "transparent"
                             Behavior on color { ColorAnimation { duration: Store.dur(180) } }
+                            // Aktywny pionowy znacznik
+                            Rectangle {
+                                visible: entry.active && !sb.collapsed
+                                anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
+                                width: 3; height: 18; radius: 1.5
+                                color: Store.colPrimary
+                            }
                             MIcon {
                                 id: eic
                                 x: sb.collapsed ? (entry.width - width) / 2 : 14

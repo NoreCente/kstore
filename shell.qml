@@ -105,9 +105,11 @@ ShellRoot {
             // ------------------------------------------------ obszar główny
             Rectangle {
                 id: main
-                anchors { left: side.right; right: parent.right; top: topBar.bottom; bottom: parent.bottom; margins: 10 }
+                anchors { left: side.right; right: parent.right; top: topBar.bottom; bottom: statusBar.visible ? statusBar.top : parent.bottom; margins: 10; bottomMargin: statusBar.visible ? 6 : 10 }
                 radius: Store.r(26)
-                color: Qt.alpha(Store.colLayer1, Math.min(1, Store.bgAlpha + 0.1))
+                color: Store.colPanelBg
+                border.width: Store.glassBorders ? 1 : 0
+                border.color: Store.colPanelBorder
                 clip: true
                 opacity: Store.showSplash ? 0 : 1
                 scale: Store.showSplash ? 0.96 : 1
@@ -405,6 +407,64 @@ ShellRoot {
                 }
                 DownloadsDrawer {}
                 Lightbox {}
+            }
+
+            // ------------------------------------------------ dolny pasek stanu (7.0)
+            Rectangle {
+                id: statusBar
+                visible: Store.showStatusBar && !Store.showSplash
+                anchors { left: side.right; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 8 }
+                height: 30
+                radius: 15
+                color: Store.colPanelBg
+                border.width: Store.glassBorders ? 1 : 0
+                border.color: Store.colPanelBorder
+                Row {
+                    anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 12
+                    Repeater {
+                        model: [
+                            ["Arch", true],
+                            [Store.status.aurHelper ? Store.status.aurHelper : "AUR", Store.status.yay ?? false],
+                            ["Flatpak", Store.status.flatpak ?? false],
+                            ["Wine", Store.status.wine ?? false]
+                        ]
+                        Row {
+                            required property var modelData
+                            spacing: 5
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 7; height: 7; radius: 3.5
+                                color: parent.modelData[1] ? Store.colPrimary : Store.colError
+                            }
+                            SText { text: parent.modelData[0]; font.pixelSize: 11; color: Store.colSubtext; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                }
+                SText {
+                    visible: Store.current !== null
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, Math.max(100, statusBar.width - 420))
+                    elide: Text.ElideRight
+                    text: (Store.current?.label ?? "") + (Store.progress >= 0 ? "  ·  " + Math.round(Store.progress * 100) + "%" : "")
+                    font.pixelSize: 11; font.weight: Font.DemiBold; color: Store.colPrimary
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Store.downloadsOpen = true }
+                }
+                Row {
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 10
+                    SText {
+                        text: Store.selfUpdatedNeedsRestart ? "↻ Restart wymagany"
+                            : (Store.selfUpdate?.hasUpdate ? "↑ Nowa wersja " + Store.selfUpdate.latest : "KStore " + Store.version)
+                        font.pixelSize: 11
+                        font.weight: (Store.selfUpdatedNeedsRestart || Store.selfUpdate?.hasUpdate) ? Font.Bold : Font.Normal
+                        color: (Store.selfUpdatedNeedsRestart || Store.selfUpdate?.hasUpdate) ? Store.colPrimary : Store.colSubtext
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: Store.selfUpdatedNeedsRestart ? Store.restartApp() : (Store.selfUpdate?.hasUpdate ? Store.installSelfUpdate() : Store.go("settings"))
+                        }
+                    }
+                }
             }
 
             CardMenu {}

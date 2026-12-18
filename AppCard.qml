@@ -31,20 +31,20 @@ Item {
         y: card.lift + (ma.containsMouse ? -3 : 0)
         Behavior on y { NumberAnimation { duration: Store.dur(220); easing.type: Easing.OutCubic } }
         radius: Store.r(large ? 24 : card.size === "small" ? 14 : 20)
-        color: ma.containsMouse ? Store.colLayer3 : Store.colLayer2
-        border.width: ma.containsMouse ? 1 : 0
-        border.color: Qt.alpha(Store.colPrimary, 0.35)
+        color: ma.containsMouse ? Store.colCardHover : Store.colCardBg
+        border.width: ma.containsMouse ? 1 : (Store.glassBorders ? 1 : 0)
+        border.color: ma.containsMouse ? Qt.alpha(Store.colPrimary, Store.accentGlow ? 0.5 : 0.3) : Store.colCardBorder
         Behavior on color { ColorAnimation { duration: Store.dur(150) } }
         scale: ma.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: Store.dur(180); easing.type: Easing.OutCubic } }
 
-        // cień pod kartą przy najechaniu
+        // cień / poświata akcentu pod kartą przy najechaniu
         Rectangle {
             z: -1
             anchors { fill: parent; topMargin: 6; leftMargin: 4; rightMargin: 4; bottomMargin: -6 }
             radius: parent.radius
-            color: Store.c("shadow", "#000000")
-            opacity: ma.containsMouse ? 0.18 : 0
+            color: Store.accentGlow ? Store.colAccentGlow : Store.c("shadow", "#000000")
+            opacity: ma.containsMouse ? (Store.accentGlow ? 0.9 : 0.18) : 0
             Behavior on opacity { NumberAnimation { duration: Store.dur(220) } }
         }
 
@@ -75,7 +75,7 @@ Item {
                 Behavior on scale { NumberAnimation { duration: Store.dur(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
             }
             Column {
-                anchors { left: icon.right; leftMargin: 13; right: act.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                anchors { left: icon.right; leftMargin: 13; right: act.left; rightMargin: favBtn.visible ? 44 : 10; verticalCenter: parent.verticalCenter }
                 spacing: 3
                 SText {
                     width: parent.width
@@ -106,10 +106,18 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     SText {
-                        visible: (card.item?.stars ?? 0) > 0
+                        visible: Store.showCardVotes && (card.item?.stars ?? 0) > 0
                         text: "★ " + ((card.item?.stars ?? 0) >= 1000 ? (card.item.stars / 1000).toFixed(1) + "k" : card.item?.stars)
                         color: Store.colSubtext
                         font.pixelSize: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    SText {
+                        visible: Store.showCardVotes && (card.item?.votes ?? 0) > 0 && (card.item?.stars ?? 0) === 0
+                        text: "▲ " + (card.item?.votes ?? 0)
+                        color: Store.colPrimary
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     SText {
@@ -122,7 +130,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     MIcon {
-                        visible: card.item?.verified ?? false
+                        visible: Store.showCardVotes && (card.item?.verified ?? false)
                         text: "verified"
                         fill: 1
                         size: 15
@@ -130,6 +138,21 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
+            }
+            // szybkie ulubione przy najechaniu
+            Rectangle {
+                id: favBtn
+                visible: Store.showQuickActions && card.size !== "small" && (ma.containsMouse || Store.isFavorite(card.item)) && !(card.item?.source === "appimage-local" || card.item?.source === "deb" || card.item?.source === "file")
+                anchors { right: act.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                width: 30; height: 30; radius: 15
+                color: Store.isFavorite(card.item) ? Store.colPrimaryContainer : Qt.alpha(Store.colLayer1, 0.85)
+                MIcon {
+                    anchors.centerIn: parent
+                    size: 17; fill: Store.isFavorite(card.item) ? 1 : 0
+                    text: "favorite"
+                    color: Store.isFavorite(card.item) ? Store.colOnPrimaryContainer : Store.colOnSurfaceVariant
+                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Store.toggleFavorite(card.item) }
             }
             ActionButton {
                 id: act

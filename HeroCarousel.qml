@@ -33,6 +33,8 @@ Item {
                 anchors.fill: parent
                 radius: Store.r(30)
                 color: Store.colPrimaryContainer
+                border.width: Store.glassBorders ? 1 : 0
+                border.color: Qt.alpha(Store.colPrimary, 0.25)
                 clip: true
                 layer.enabled: true
                 layer.effect: MultiEffect {
@@ -111,8 +113,8 @@ Item {
         }
 
         Timer {
-            interval: 6500
-            running: hero.visible && !lv.moving && !hoverArea.containsMouse && lv.count > 1
+            interval: Math.max(2, Store.heroInterval) * 1000
+            running: Store.heroAutoPlay && Store.heroInterval > 0 && hero.visible && !lv.moving && !hoverArea.containsMouse && lv.count > 1
             repeat: true
             onTriggered: lv.currentIndex = (lv.currentIndex + 1) % lv.count
         }

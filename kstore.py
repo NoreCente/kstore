@@ -28,7 +28,9 @@ DESKTOP_DIR = os.path.join(DATA_HOME, "applications")
 ICON_DIR = os.path.join(DATA_HOME, "icons/kstore")
 FEED_URL = "https://appimage.github.io/feed.json"
 APPIMAGE_DB_URL = "https://appimage.github.io/database/"
-UA = "kstore/6.0.1"
+KSTORE_VERSION = "7.0.0"
+SELF_REPO = os.environ.get("KSTORE_REPO", "RedPands2221/kstore")
+UA = f"kstore/{KSTORE_VERSION}"
 SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore", "settings.json")
 BACKUP_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore")
 LIMIT = 60
@@ -2198,8 +2200,9 @@ def cmd_collections():
                 arch_info[n] = p
     aur_cache = {}
     try:
-        for a in json.load(open(os.path.join(CACHE, "cat-aur-v2.json"))):
-            aur_cache[a["id"]] = a
+        with open(os.path.join(CACHE, "cat-aur-v2.json")) as f:
+            for a in json.load(f):
+                aur_cache[a["id"]] = a
     except (OSError, ValueError):
         pass
     out_cols = []
@@ -2248,7 +2251,7 @@ def cmd_backup_export(path=""):
     apps_local = sorted(k for k in db.keys())
     data = {
         "app": "KStore",
-        "version": "6.0.1",
+        "version": KSTORE_VERSION,
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "arch": arch_pkgs,
         "aur": aur_pkgs,
@@ -2263,6 +2266,93 @@ def cmd_backup_export(path=""):
     with open(path, "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     return dict(ok=True, path=path, counts=dict(arch=len(arch_pkgs), aur=len(aur_pkgs), flatpak=len(fp_pkgs), local=len(apps_local)))
+
+
+def version_tuple(v):
+    nums = [int(x) for x in re.findall(r"\d+", str(v or ""))]
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums[:4])
+
+
+def cmd_self_check(current=KSTORE_VERSION, repo=None):
+    """Sprawdza na GitHub Releases, czy jest nowsza wersja KStore."""
+    import platform
+    repo = repo or SELF_REPO
+    arch = platform.machine()
+    try:
+        data = http_json(f"https://api.github.com/repos/{repo}/releases/latest",
+                         headers={"Accept": "application/vnd.github+json"}, timeout=15)
+    except Exception as e:
+        return dict(ok=False, current=current, latest=current, hasUpdate=False, error=str(e), repo=repo)
+    tag = str(data.get("tag_name") or "").strip()
+    latest = tag.lstrip("vV") or current
+    pkg_url, pkg_name, sha_url = "", "", ""
+    for a in data.get("assets") or []:
+        name = a.get("name") or ""
+        if name.startswith("kstore-") and name.endswith(f"-{arch}.pkg.tar.zst"):
+            pkg_url = a.get("browser_download_url") or ""
+            pkg_name = name
+        elif name.startswith("kstore-") and name.endswith(f"-{arch}.pkg.tar.zst.sha256"):
+            sha_url = a.get("browser_download_url") or ""
+    has_update = version_tuple(latest) > version_tuple(current)
+    return dict(
+        ok=True,
+        current=current,
+        latest=latest,
+        tag=tag,
+        hasUpdate=has_update,
+        notes=(data.get("body") or "").strip()[:1200],
+        publishedAt=(data.get("published_at") or "")[:10],
+        htmlUrl=data.get("html_url") or f"https://github.com/{repo}/releases",
+        pkgUrl=pkg_url,
+        pkgName=pkg_name,
+        shaUrl=sha_url,
+        arch=arch,
+        repo=repo,
+    )
+
+
+def cmd_self_update():
+    """Pobiera najnowszą wersję KStore z GitHub Releases, weryfikuje SHA-256 i instaluje przez pkexec pacman -U."""
+    import hashlib
+    if os.path.exists("/var/lib/pacman/db.lck"):
+        raise RuntimeError("Inny program używa teraz pacmana – spróbuj za chwilę.")
+    say("Sprawdzam najnowsze wydanie KStore…")
+    say("PROGRESS 0.05")
+    info = cmd_self_check()
+    if not info.get("ok"):
+        raise RuntimeError("Nie udało się sprawdzić aktualizacji: " + info.get("error", "brak połączenia"))
+    if not info.get("hasUpdate"):
+        say("PROGRESS 1")
+        say(f"Masz już najnowszą wersję KStore ({info['current']})")
+        return
+    if not info.get("pkgUrl"):
+        raise RuntimeError(f"Brak gotowego pakietu dla architektury {info.get('arch')} – użyj install.sh --source")
+    tmp = tempfile.mkdtemp(prefix="kstore-selfupd-")
+    try:
+        pkg_path = os.path.join(tmp, info["pkgName"])
+        say(f"Pobieram {info['pkgName']}…")
+        download(info["pkgUrl"], pkg_path)
+        if info.get("shaUrl"):
+            say("Weryfikuję sumę kontrolną SHA-256…")
+            expected = http(info["shaUrl"], timeout=20).decode("utf-8", errors="ignore").strip().split()[0].lower()
+            h = hashlib.sha256()
+            with open(pkg_path, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            actual = h.hexdigest().lower()
+            if expected and actual != expected:
+                raise RuntimeError(f"Błąd weryfikacji SHA-256 ({actual[:12]} != {expected[:12]}) – przerwano aktualizację")
+            say("Suma SHA-256 poprawna")
+        say(f"Instaluję KStore {info['latest']} – wpisz hasło w oknie…")
+        say("PROGRESS 0.85")
+        if run_stream(["pkexec", "pacman", "-U", "--noconfirm", pkg_path]) != 0:
+            raise RuntimeError("Nie udało się zainstalować aktualizacji KStore")
+        say("PROGRESS 1")
+        say(f"Zaktualizowano KStore do wersji {info['latest']} – uruchom ponownie sklep")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def cmd_backup_import(path=""):
@@ -2760,6 +2850,10 @@ def main():
             out(cmd_backup_export(a[1] if len(a) > 1 else ""))
         elif c == "backup-import":
             out(cmd_backup_import(a[1] if len(a) > 1 else ""))
+        elif c == "self-check":
+            out(cmd_self_check(a[1] if len(a) > 1 else KSTORE_VERSION))
+        elif c == "self-update":
+            cmd_self_update()
         elif c == "installed":
             out(cmd_installed())
         elif c == "updates":
@@ -2801,7 +2895,7 @@ def main():
         else:
             raise RuntimeError("Nieznana komenda: " + c)
     except Exception as e:
-        if c in ("search", "discover", "catalog", "collections", "backup-export", "backup-import", "cleanup-info", "gh-assets", "local-files", "pick-file", "installed", "details", "theme", "status", "launch"):
+        if c in ("search", "discover", "catalog", "collections", "backup-export", "backup-import", "self-check", "cleanup-info", "gh-assets", "local-files", "pick-file", "installed", "details", "theme", "status", "launch"):
             out({"error": str(e)} if c != "search" else [{"error": str(e)}])
         else:
             say("BŁĄD: " + str(e))

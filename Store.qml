@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "6.0.1"
+    readonly property string version: "7.0.0"
     readonly property string home: Quickshell.env("HOME")
     // katalog programu (działa zarówno lokalnie, jak i z pakietu /usr/share/kstore)
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
@@ -48,12 +48,74 @@ Singleton {
     property bool hideInstalled: false
     property bool onlyVerified: false
     property var favorites: []
+    // wygląd rozszerzony (7.0)
+    property string bgStyle: "glass"           // tonal | glass | solid
+    property bool glassBorders: true
+    property bool accentGlow: true
+    property bool showStatusBar: true
+    property bool showCardVotes: true
+    property bool showQuickActions: true
+    property bool heroAutoPlay: true
+    property int heroInterval: 6               // sekundy (0 = wyłączone)
+    property string defaultStartPage: "home"
+    // auto-aktualizacje samego KStore
+    property bool selfAutoCheck: true
+    property bool selfAutoUpdate: false
+    property int selfCheckHours: 6
+    property string whatsNewSeen: ""
+
     property bool settingsLoaded: false
+
+    readonly property var colorPresets: [
+        ["violet", "Fiolet", "#6750a4"],
+        ["ocean", "Ocean", "#2f6fed"],
+        ["emerald", "Szmaragd", "#0f9d76"],
+        ["amber", "Bursztyn", "#e08b14"],
+        ["rose", "Różany", "#d83b72"],
+        ["nord", "Nord", "#5e81ac"],
+        ["graphite", "Grafit", "#607080"]
+    ]
+    function applyPreset(hex) {
+        set("themeSource", "accent");
+        set("accent", hex);
+    }
 
     readonly property var settingKeys: ["themeSource", "accent", "mode", "density", "cardSize",
         "followShellTransparency", "transparency", "roundingScale", "animations", "sources", "catalogSort", "hideInstalled", "onlyVerified", "favorites", "preferredSources",
         "sidebarCollapsed", "tabsCentered", "showHero", "homeShelves", "desktopNotifications", "checkUpdatesOnStart",
-        "autoUpdate", "autoUpdateSystem", "wineSharedPrefix", "wineDpi"]
+        "autoUpdate", "autoUpdateSystem", "wineSharedPrefix", "wineDpi",
+        "bgStyle", "glassBorders", "accentGlow", "showStatusBar", "showCardVotes", "showQuickActions",
+        "heroAutoPlay", "heroInterval", "defaultStartPage", "selfAutoCheck", "selfAutoUpdate", "selfCheckHours", "whatsNewSeen"]
+
+    function resetSettings() {
+        set("themeSource", "wallpaper");
+        set("accent", "#6750a4");
+        set("mode", "auto");
+        set("density", "normal");
+        set("cardSize", "medium");
+        set("followShellTransparency", true);
+        set("transparency", 0.0);
+        set("roundingScale", 1.0);
+        set("animations", true);
+        set("bgStyle", "glass");
+        set("glassBorders", true);
+        set("accentGlow", true);
+        set("showStatusBar", true);
+        set("showCardVotes", true);
+        set("showQuickActions", true);
+        set("heroAutoPlay", true);
+        set("heroInterval", 6);
+        set("defaultStartPage", "home");
+        set("sidebarCollapsed", false);
+        set("tabsCentered", true);
+        set("showHero", true);
+        set("selfAutoCheck", true);
+        set("selfAutoUpdate", false);
+        set("selfCheckHours", 6);
+        set("hideInstalled", false);
+        set("onlyVerified", false);
+        toast("restart_alt", "Przywrócono domyślne ustawienia", "Ulubione i źródła pozostały bez zmian", null);
+    }
 
     function set(key, value) {
         s[key] = value;
@@ -208,6 +270,22 @@ Singleton {
     Behavior on colPrimaryContainer { ColorAnimation { duration: 400 } }
     Behavior on colSecondaryContainer { ColorAnimation { duration: 400 } }
     Behavior on colTertiaryContainer { ColorAnimation { duration: 400 } }
+
+    // Style powierzchni (glass / tonal / solid), obramowań i poświaty (7.0)
+    readonly property color colPanelBg: bgStyle === "glass"
+        ? Qt.alpha(colLayer1, Math.min(0.94, Math.max(0.68, bgAlpha)))
+        : bgStyle === "solid" ? colLayer1 : Qt.alpha(colLayer1, Math.min(1, bgAlpha + 0.1))
+    readonly property color colPanelBorder: glassBorders
+        ? Qt.alpha(bgStyle === "glass" ? (dark ? "#ffffff" : colOnSurface) : colOutlineVariant, bgStyle === "glass" ? (dark ? 0.09 : 0.1) : 0.35)
+        : "transparent"
+    readonly property color colCardBg: bgStyle === "glass"
+        ? Qt.alpha(colLayer2, dark ? 0.72 : 0.84) : colLayer2
+    readonly property color colCardHover: bgStyle === "glass"
+        ? Qt.alpha(colLayer3, dark ? 0.88 : 0.96) : colLayer3
+    readonly property color colCardBorder: glassBorders
+        ? Qt.alpha(dark ? "#ffffff" : colOnSurface, bgStyle === "glass" ? (dark ? 0.08 : 0.09) : 0.06)
+        : "transparent"
+    readonly property color colAccentGlow: accentGlow ? Qt.alpha(colPrimary, dark ? 0.24 : 0.15) : "transparent"
 
     readonly property string fontMain: "Google Sans Flex"
     readonly property string fontIcons: "Material Symbols Rounded"
@@ -782,11 +860,12 @@ Singleton {
         case "system/update": return status.yay ? ["python3", py, "yay", "-Syu"] : ["python3", py, "pacman", "-Syu", "--noconfirm"];
         case "system/flatpak": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", "flatpak"];
         case "system/fuse2": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", "fuse2"];
+        case "kstore/selfupdate": return ["python3", py, "self-update"];
         }
         return null;
     }
     readonly property var actionLabels: ({ cleanup: "Porządki", asset: "Instalacja", wineextras: "Instalacja", deb: "Instalacja .deb", install: "Instalacja", remove: "Usuwanie", update: "Aktualizacja",
-        updateall: "Aktualizacja", flatpak: "Instalacja", fuse2: "Instalacja" })
+        updateall: "Aktualizacja", flatpak: "Instalacja", fuse2: "Instalacja", selfupdate: "Aktualizacja KStore" })
 
     function enqueue(action, it) {
         if (taskFor(it))
@@ -824,6 +903,12 @@ Singleton {
             if (t.action === "install") o[t.key] = true;
             else if (t.action === "remove") o[t.key] = false;
             overrides = o;
+        }
+        if (t.status === "done" && t.action === "selfupdate") {
+            selfUpdatedNeedsRestart = true;
+            if (selfUpdate) selfUpdate = Object.assign({}, selfUpdate, { hasUpdate: false });
+            toast("rocket_launch", "Zaktualizowano KStore!", "Uruchom ponownie w Ustawieniach lub kliknij ikonę restartu", null);
+            return;
         }
         toast(t.status === "done" ? "check_circle" : t.status === "cancelled" ? "block" : "error",
             t.label + (t.status === "done" ? "" : t.status === "cancelled" ? " – anulowano" : " – nie udało się"),
@@ -1180,11 +1265,67 @@ Singleton {
         moveProc.running = true;
     }
 
+    // ------------------------------------------------------------ auto-aktualizacje samego KStore
+    property var selfUpdate: ({ ok: false, current: version, latest: version, hasUpdate: false, notes: "", htmlUrl: "https://github.com/RedPands2221/kstore/releases" })
+    property bool selfChecking: false
+    property bool selfUpdatedNeedsRestart: false
+    property bool selfNotifiedOnce: false
+    function checkSelfUpdate(manual) {
+        selfChecking = true;
+        selfCheckProc.manual = !!manual;
+        selfCheckProc.running = false;
+        selfCheckProc.running = true;
+    }
+    function installSelfUpdate() {
+        const it = { source: "kstore", id: "self", name: "KStore " + (selfUpdate?.latest || ""), icon: "" };
+        if (taskFor(it)) return;
+        enqueue("selfupdate", it);
+    }
+    function restartApp() {
+        Quickshell.execDetached(["sh", "-c", "sleep 0.35; if command -v kstore >/dev/null 2>&1; then exec kstore; else exec quickshell -p \"$1/shell.qml\"; fi", "sh", dir]);
+        Qt.quit();
+    }
+    Process {
+        id: selfCheckProc
+        property bool manual: false
+        command: ["python3", s.py, "self-check", s.version]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.selfChecking = false;
+                try {
+                    const j = JSON.parse(text);
+                    s.selfUpdate = j;
+                    if (j.hasUpdate) {
+                        if (!s.selfNotifiedOnce || selfCheckProc.manual) {
+                            s.selfNotifiedOnce = true;
+                            s.toast("system_update", "Dostępny KStore " + j.latest, s.selfAutoUpdate ? "Rozpoczynam automatyczną aktualizację…" : "Kliknij „Nowa wersja” na górnym pasku", null);
+                        }
+                        if (s.selfAutoUpdate && !s.selfUpdatedNeedsRestart)
+                            s.installSelfUpdate();
+                    } else if (selfCheckProc.manual) {
+                        if (j.ok) s.toast("verified", "KStore jest aktualny", "Masz najnowszą wersję " + s.version, null);
+                        else s.toast("error", "Nie udało się sprawdzić wersji", j.error ?? "", null, true);
+                    }
+                } catch (e) {
+                    if (selfCheckProc.manual) s.toast("error", "Błąd sprawdzania aktualizacji", "Nieprawidłowa odpowiedź", null, true);
+                }
+            }
+        }
+    }
+    Timer {
+        id: selfCheckTimer
+        interval: Math.max(1, s.selfCheckHours) * 3600 * 1000
+        repeat: true
+        running: s.selfAutoCheck && s.settingsLoaded
+        onTriggered: s.checkSelfUpdate(false)
+    }
+
     Timer {
         id: startupUpdates; interval: 4000
         onTriggered: {
             if (s.autoUpdate !== "off") s.autoPending = true;
             if (s.checkUpdatesOnStart || s.autoUpdate !== "off") s.checkUpdates();
+            if (s.selfAutoCheck) s.checkSelfUpdate(false);
         }
     }
     function clearCache() {
@@ -1200,5 +1341,7 @@ Singleton {
         startupUpdates.start();
         featuredProc.running = true;
         loadGames();
+        if (defaultStartPage && defaultStartPage !== "home")
+            go(defaultStartPage);
     }
 }

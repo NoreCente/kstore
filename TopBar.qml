@@ -46,7 +46,17 @@ Item {
         Column {
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.width > 1150
-            SText { text: "KStore"; font.pixelSize: 18; font.weight: Font.Bold }
+            spacing: 1
+            Row {
+                spacing: 6
+                SText { text: "KStore"; font.pixelSize: 18; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: vbadge.implicitWidth + 10; height: 17; radius: 8.5
+                    color: Store.colPrimaryContainer
+                    SText { id: vbadge; anchors.centerIn: parent; text: "v" + Store.version.split(".").slice(0, 2).join("."); font.pixelSize: 10; font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
+                }
+            }
             SText { text: Store.apps.length.toLocaleString(Qt.locale("pl_PL"), "f", 0) + " aplikacji"; font.pixelSize: 11; color: Store.colSubtext }
         }
     }
@@ -62,7 +72,9 @@ Item {
         width: tabRow.implicitWidth + 8
         height: 46
         radius: 23
-        color: Store.colLayer2
+        color: Store.colCardBg
+        border.width: Store.glassBorders ? 1 : 0
+        border.color: Store.colCardBorder
 
         Rectangle { // przesuwający się wskaźnik
             id: ind
@@ -150,7 +162,8 @@ Item {
         // ustawienia
         Rectangle {
             width: 44; height: 44; radius: 22
-            color: Store.page === "settings" ? Store.colSecondaryContainer : sma.containsMouse ? Store.colLayer3 : Store.colLayer2
+            color: Store.page === "settings" ? Store.colSecondaryContainer : sma.containsMouse ? Store.colCardHover : Store.colCardBg
+            border.width: Store.glassBorders ? 1 : 0; border.color: Store.colCardBorder
             MIcon {
                 anchors.centerIn: parent; text: "settings"; fill: Store.page === "settings" ? 1 : 0
                 color: Store.page === "settings" ? Store.colOnSecondaryContainer : Store.colOnSurfaceVariant
@@ -159,10 +172,42 @@ Item {
             }
             MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Store.go("settings") }
         }
+        // pigułka aktualizacji samego KStore / restartu
+        Rectangle {
+            visible: Store.selfUpdatedNeedsRestart || (Store.selfUpdate?.hasUpdate ?? false)
+            height: 44
+            width: suRow.implicitWidth + 24
+            radius: 22
+            color: Store.selfUpdatedNeedsRestart ? Store.colPrimary : Store.colPrimaryContainer
+            border.width: 1
+            border.color: Qt.alpha(Store.colPrimary, 0.5)
+            Row {
+                id: suRow
+                anchors.centerIn: parent
+                spacing: 6
+                MIcon {
+                    text: Store.selfUpdatedNeedsRestart ? "restart_alt" : "system_update"
+                    fill: 1; size: 18
+                    color: Store.selfUpdatedNeedsRestart ? Store.colOnPrimary : Store.colOnPrimaryContainer
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                SText {
+                    text: Store.selfUpdatedNeedsRestart ? "Restart" : ("v" + (Store.selfUpdate?.latest || ""))
+                    font.pixelSize: 12; font.weight: Font.Bold
+                    color: Store.selfUpdatedNeedsRestart ? Store.colOnPrimary : Store.colOnPrimaryContainer
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            MouseArea {
+                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                onClicked: Store.selfUpdatedNeedsRestart ? Store.restartApp() : Store.installSelfUpdate()
+            }
+        }
         // pobieranie z kółkiem postępu
         Rectangle {
             width: 44; height: 44; radius: 22
-            color: Store.downloadsOpen ? Store.colSecondaryContainer : dma.containsMouse ? Store.colLayer3 : Store.colLayer2
+            color: Store.downloadsOpen ? Store.colSecondaryContainer : dma.containsMouse ? Store.colCardHover : Store.colCardBg
+            border.width: Store.glassBorders ? 1 : 0; border.color: Store.colCardBorder
             CircularProgress { anchors.fill: parent; anchors.margins: 2; visible: Store.activeTasks.length > 0; value: Store.progress }
             MIcon {
                 anchors.centerIn: parent
