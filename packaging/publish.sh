@@ -1,0 +1,137 @@
+#!/bin/sh
+# Publikuje KStore na GitHubie i przygotowuje/publikuje pakiet AUR, aby działało `yay -S kstore`.
+# Użycie:
+#   ./publish.sh                  # publikuje kod i tag na GitHub + aktualizuje packaging/aur/{PKGBUILD,.SRCINFO}
+#   ./publish.sh --aur            # jw. + wypycha packaging/aur do ssh://aur@aur.archlinux.org/kstore.git
+#   ./publish.sh --aur-git        # wypycha dodatkowo packaging/aur-git do kstore-git.git w AUR
+#   ./publish.sh --pacman-repo    # dodaje rolujące wydanie „repo” z bazą pacmana [kstore]
+#   KSTORE_REPO=user/kstore ./publish.sh --aur
+set -eu
+
+PKG_DIR=$(dirname "$(readlink -f "$0")")
+ROOT_DIR=$(dirname "$PKG_DIR")
+cd "$PKG_DIR"
+
+REPO="${KSTORE_REPO:-kondzio444/kstore}"
+URL="https://github.com/$REPO"
+PUSH_AUR=0
+PUSH_AUR_GIT=0
+PUSH_PACMAN_REPO=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --aur) PUSH_AUR=1 ;;
+        --aur-git) PUSH_AUR_GIT=1 ;;
+        --pacman-repo) PUSH_PACMAN_REPO=1 ;;
+        -h|--help)
+            sed -n '2,8p' "$0"
+            exit 0
+            ;;
+        *)
+            echo "Nieznana opcja: $arg" >&2
+            exit 2
+            ;;
+    esac
+done
+
+for tool in git makepkg curl sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "BŁĄD: brak wymaganego narzędzia: $tool" >&2; exit 1; }
+done
+command -v gh >/dev/null 2>&1 || { echo "BŁĄD: brak GitHub CLI (gh). Zainstaluj: sudo pacman -S github-cli && gh auth login" >&2; exit 1; }
+gh auth status >/dev/null 2>&1 || { echo "BŁĄD: nie jesteś zalogowany w gh. Uruchom: gh auth login" >&2; exit 1; }
+
+VER=$(sed -n 's/^pkgver=//p' PKGBUILD)
+REL=$(sed -n 's/^pkgrel=//p' PKGBUILD)
+TAG="v$VER"
+
+echo "== Aktualizuję URL w plikach PKGBUILD -> $URL"
+sed -i "s|^url=.*|url=\"$URL\"|" PKGBUILD aur/PKGBUILD aur-git/PKGBUILD
+
+cd "$ROOT_DIR"
+if [ ! -d .git ]; then
+    echo "== Inicjalizuję repozytorium git"
+    git init -b main
+fi
+if [ -n "$(git status --porcelain)" ]; then
+    echo "BŁĄD: w repozytorium są niezatwierdzone zmiany. Najpierw wykonaj git add/commit." >&2
+    exit 1
+fi
+
+if ! gh repo view "$REPO" >/dev/null 2>&1; then
+    echo "== Tworzę publiczne repozytorium GitHub: $REPO"
+    gh repo create "$REPO" --public --source . --remote origin --push \
+        --description "KStore (AppStore) – sklep z aplikacjami dla Arch/CachyOS + Quickshell: pacman, AUR, Flathub, AppImage, GitHub, .deb/.rpm/.exe"
+else
+    git remote get-url origin >/dev/null 2>&1 || git remote add origin "$URL.git"
+    git push -u origin main
+fi
+
+if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+    git tag -a "$TAG" -m "KStore $VER"
+fi
+git push origin "$TAG"
+
+echo "== Pobieram archiwum taga $TAG i liczę SHA256"
+TAR_URL="$URL/archive/refs/tags/$TAG.tar.gz"
+TMP_TAR=$(mktemp)
+trap 'rm -f "$TMP_TAR"' EXIT
+curl -fsSL "$TAR_URL" -o "$TMP_TAR"
+SUM=$(sha256sum "$TMP_TAR" | awk '{print $1}')
+
+cd "$PKG_DIR"
+sed -i "s/^pkgver=.*/pkgver=$VER/" aur/PKGBUILD
+sed -i "s/^pkgrel=.*/pkgrel=$REL/" aur/PKGBUILD
+sed -i "s/^sha256sums=.*/sha256sums=('$SUM')/" aur/PKGBUILD
+( cd aur && makepkg --printsrcinfo > .SRCINFO )
+( cd aur-git && makepkg --printsrcinfo > .SRCINFO )
+
+echo "== Zaktualizowano packaging/aur/PKGBUILD (sha256: $SUM) i pliki .SRCINFO"
+
+if [ "$PUSH_PACMAN_REPO" -eq 1 ]; then
+    ARCH=$(uname -m)
+    PKG="kstore-$VER-$REL-$ARCH.pkg.tar.zst"
+    echo "== Buduję pakiet $PKG i aktualizuję wydanie repo"
+    rm -f ./*.pkg.tar.*
+    makepkg -f --noconfirm
+    R=$(mktemp -d)
+    trap 'rm -f "$TMP_TAR"; rm -rf "$R"' EXIT
+    cp "$PKG" "$R/"
+    ( cd "$R" && repo-add -q kstore.db.tar.gz "$PKG" && cp -L kstore.db a && mv a kstore.db && cp -L kstore.files a && mv a kstore.files )
+    gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+        gh release create "$TAG" --repo "$REPO" --title "KStore $VER" --notes "Instalacja: yay -S kstore" "$R/$PKG"
+    gh release view repo --repo "$REPO" >/dev/null 2>&1 || \
+        gh release create repo --repo "$REPO" --title "Repozytorium pacmana [kstore]" \
+            --notes "Opcjonalnie w /etc/pacman.conf: [kstore] / SigLevel = Optional TrustAll / Server = $URL/releases/download/repo"
+    gh release upload repo --repo "$REPO" --clobber \
+        "$R/kstore.db" "$R/kstore.files" "$R/kstore.db.tar.gz" "$R/kstore.files.tar.gz" "$R/$PKG"
+fi
+
+push_aur_dir() {
+    local sub="$1" aur_pkg="$2" tmp
+    tmp=$(mktemp -d)
+    echo "== Wypycham $sub do ssh://aur@aur.archlinux.org/$aur_pkg.git"
+    if ! git clone "ssh://aur@aur.archlinux.org/$aur_pkg.git" "$tmp/repo"; then
+        echo "BŁĄD: nie udało się sklonować AUR ($aur_pkg). Sprawdź klucz SSH na aur.archlinux.org." >&2
+        rm -rf "$tmp"
+        return 1
+    fi
+    cp "$PKG_DIR/$sub/PKGBUILD" "$PKG_DIR/$sub/.SRCINFO" "$tmp/repo/"
+    (
+        cd "$tmp/repo"
+        git add PKGBUILD .SRCINFO
+        if git diff --cached --quiet; then
+            echo "Brak zmian w $aur_pkg"
+        else
+            git commit -m "Update $aur_pkg to $VER-$REL"
+            git push origin master
+        fi
+    )
+    rm -rf "$tmp"
+}
+
+[ "$PUSH_AUR" -eq 1 ] && push_aur_dir aur kstore
+[ "$PUSH_AUR_GIT" -eq 1 ] && push_aur_dir aur-git kstore-git
+
+echo
+echo "Gotowe: $URL"
+[ "$PUSH_AUR" -eq 1 ] && echo "Teraz na dowolnym Arch/CachyOS:  yay -S kstore"

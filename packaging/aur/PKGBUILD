@@ -1,0 +1,76 @@
+# Maintainer: kondzio444 <kondzio444@users.noreply.github.com>
+# Pakiet AUR: po publikacji na GitHubie i AUR instalacja przez:   yay -S kstore   (albo: yay kstore)
+# Skrypt ../publish.sh automatycznie podmienia sha256sums na sumę archiwum taga v$pkgver i generuje .SRCINFO.
+pkgname=kstore
+pkgver=5.2.0
+pkgrel=1
+pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, .deb/.rpm/.exe przez Wine) dla Quickshell"
+arch=('x86_64' 'aarch64')
+url="https://github.com/kondzio444/kstore"
+license=('MIT')
+depends=(
+    'quickshell'
+    'qt6-declarative'
+    'python'
+    'libarchive'
+    'polkit'
+    'libnotify'
+    'pacman'
+    'fakeroot'
+    'glib2'
+    'desktop-file-utils'
+)
+makedepends=('go')
+optdepends=(
+    'flatpak: aplikacje z Flathub'
+    'yay: pakiety z AUR'
+    'paru: pakiety z AUR (zamiast yay)'
+    'wine: programy Windows (.exe, .msi)'
+    'zenity: okno wyboru pliku i hasła (SUDO_ASKPASS)'
+    'kdialog: okno hasła (zamiast zenity)'
+    'matugen: własny kolor akcentu / tryb jasny-ciemny'
+    'ttf-material-symbols-variable-git: ikony interfejsu'
+    'fuse2: szybsze uruchamianie starszych AppImage'
+    'hyprland: podnoszenie i przeciąganie okna AppStore'
+    'libjxl: ikony JXL z AppStream'
+)
+provides=('appstore-quickshell')
+conflicts=('appstore-quickshell' 'kstore-git')
+options=('!strip' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    export CGO_ENABLED=0
+    cd "$srcdir/$pkgname-$pkgver/backend"
+    go build -trimpath -ldflags="-s -w" -o "$srcdir/appstore-backend" .
+}
+
+check() {
+    cd "$srcdir/$pkgname-$pkgver/backend"
+    go test ./...
+    python3 -m py_compile "$srcdir/$pkgname-$pkgver/store.py" "$srcdir/$pkgname-$pkgver/iconfile.py"
+}
+
+package() {
+    local src="$srcdir/$pkgname-$pkgver"
+    install -d "$pkgdir/usr/share/$pkgname"
+    install -m644 "$src"/*.qml "$pkgdir/usr/share/$pkgname/"
+    install -m755 \
+        "$srcdir/appstore-backend" \
+        "$src/store.py" \
+        "$src/iconfile.py" \
+        "$src/appstore.sh" \
+        "$src/run-appimage.sh" \
+        "$src/deb-install.sh" \
+        "$src/askpass.sh" \
+        "$src/iconfile.sh" \
+        "$pkgdir/usr/share/$pkgname/"
+    install -d "$pkgdir/usr/bin"
+    ln -s "/usr/share/$pkgname/appstore.sh" "$pkgdir/usr/bin/kstore"
+    ln -s "/usr/share/$pkgname/appstore.sh" "$pkgdir/usr/bin/appstore"
+    install -Dm644 "$src/packaging/kstore.desktop" "$pkgdir/usr/share/applications/kstore.desktop"
+    install -Dm644 "$src/packaging/kstore.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/kstore.svg"
+    install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

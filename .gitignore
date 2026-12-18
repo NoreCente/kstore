@@ -1,0 +1,14 @@
+settings.json
+__pycache__/
+*.bak
+appstore-backend
+*.tar.gz
+packaging/*.pkg.tar*
+packaging/pkg/
+packaging/src/
+packaging/aur/*.pkg.tar*
+packaging/aur/pkg/
+packaging/aur/src/
+packaging/aur-git/*.pkg.tar*
+packaging/aur-git/pkg/
+packaging/aur-git/src/

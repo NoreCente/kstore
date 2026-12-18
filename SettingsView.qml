@@ -1,0 +1,475 @@
+// Ustawienia AppStore – zakładki po lewej, karty z opcjami po prawej (zapis: settings.json)
+import QtQuick
+import QtQuick.Controls
+
+Item {
+    id: sv
+    property int tab: 0
+    readonly property var swatches: ["#6750a4", "#3d6ff0", "#0288d1", "#00897b", "#2e7d32", "#9e9d24",
+        "#f9a825", "#ef6c00", "#d32f2f", "#c2185b", "#8e24aa", "#6d4c41", "#546e7a"]
+    readonly property var tabsModel: [["palette", "Wygląd", "Kolory, tryb, przezroczystość"], ["dashboard", "Układ", "Okno, strona główna, karty"],
+        ["hub", "Źródła", "Kolejność i włączanie źródeł"], ["download", "Pobieranie", "Powiadomienia i aktualizacje"], ["info", "Informacje", "Ścieżki i skróty"], ["window", "Wine i pliki", "Programy Windows (.exe)"]]
+
+    // ---------- zakładki
+    Column {
+        id: tabCol
+        anchors { left: parent.left; top: parent.top; leftMargin: 24 }
+        width: 250
+        spacing: 6
+        SText { text: "Ustawienia"; font.pixelSize: 28; font.weight: Font.Bold; bottomPadding: 12 }
+        Repeater {
+            model: sv.tabsModel
+            Rectangle {
+                id: tb
+                required property var modelData
+                required property int index
+                readonly property bool active: sv.tab === index
+                width: tabCol.width
+                height: 62
+                radius: Store.r(20)
+                color: active ? Store.colSecondaryContainer : tma.containsMouse ? Store.colLayer2 : "transparent"
+                Behavior on color { ColorAnimation { duration: Store.dur(180) } }
+                Rectangle {
+                    id: tic
+                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                    width: 40; height: 40; radius: Store.r(13)
+                    color: tb.active ? Store.colPrimary : Store.colLayer3
+                    MIcon { anchors.centerIn: parent; text: tb.modelData[0]; fill: tb.active ? 1 : 0; color: tb.active ? Store.colOnPrimary : Store.colOnSurfaceVariant }
+                }
+                Column {
+                    anchors { left: tic.right; leftMargin: 12; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    SText { text: tb.modelData[1]; font.pixelSize: 15; font.weight: Font.DemiBold; color: tb.active ? Store.colOnSecondaryContainer : Store.colOnSurface }
+                    SText { width: parent.width; text: tb.modelData[2]; font.pixelSize: 11; color: tb.active ? Store.colOnSecondaryContainer : Store.colSubtext; elide: Text.ElideRight; opacity: 0.85 }
+                }
+                MouseArea { id: tma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { sv.tab = tb.index; f.contentY = 0; } }
+            }
+        }
+    }
+
+    // ---------- zawartość
+    Flickable {
+        id: f
+        anchors { left: tabCol.right; leftMargin: 24; right: parent.right; rightMargin: 24; top: parent.top; bottom: parent.bottom }
+        contentHeight: col.implicitHeight + 60
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        Column {
+            id: col
+            width: Math.min(f.width, 860)
+            spacing: 16
+            opacity: 1
+            // przejście przy zmianie zakładki
+            property int shownTab: sv.tab
+            onShownTabChanged: { opacity = 0; fadeIn.restart(); }
+            NumberAnimation on opacity { id: fadeIn; to: 1; duration: Store.dur(250); running: false }
+                Column {
+                    visible: sv.tab === 0
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "Kolory"
+                        SettingRow {
+                            icon: "palette"
+                            title: "Źródło kolorów"
+                            subtitle: "Z tapety – zmieniają się razem z motywem end4-pC"
+                            Segmented {
+                                options: [["wallpaper", "Z tapety", "wallpaper"], ["accent", "Własny akcent", "colorize"]]
+                                value: Store.themeSource
+                                onPicked: v => Store.set("themeSource", v)
+                            }
+                        }
+                        Flow {
+                            visible: Store.themeSource === "accent"
+                            width: parent.width
+                            spacing: 10
+                            leftPadding: 40
+                            bottomPadding: 6
+                            Repeater {
+                                model: sv.swatches
+                                Rectangle {
+                                    required property string modelData
+                                    readonly property bool sel: Store.accent.toLowerCase() === modelData
+                                    width: 40
+                                    height: 40
+                                    radius: sel ? Store.r(12) : 20
+                                    color: modelData
+                                    border.width: sel ? 3 : 0
+                                    border.color: Store.colOnSurface
+                                    Behavior on radius { NumberAnimation { duration: Store.dur(250) } }
+                                    MIcon { anchors.centerIn: parent; visible: parent.sel; text: "check"; color: "white"; size: 20 }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Store.set("accent", parent.modelData) }
+                                }
+                            }
+                            Rectangle {
+                                width: 120
+                                height: 40
+                                radius: 20
+                                color: Store.colLayer2
+                                TextField {
+                                    anchors { fill: parent; leftMargin: 14; rightMargin: 10 }
+                                    background: null
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    text: Store.accent
+                                    color: Store.colOnSurface
+                                    font.family: Store.fontMain
+                                    font.pixelSize: 14
+                                    onAccepted: if (/^#[0-9a-fA-F]{6}$/.test(text)) Store.set("accent", text.toLowerCase())
+                                }
+                            }
+                        }
+                        SettingRow {
+                            icon: "contrast"
+                            title: "Tryb"
+                            subtitle: "„Jak powłoka” używa trybu jasnego/ciemnego z end4-pC"
+                            Segmented {
+                                options: [["auto", "Jak powłoka", "routine"], ["dark", "Ciemny", "dark_mode"], ["light", "Jasny", "light_mode"]]
+                                value: Store.mode
+                                onPicked: v => Store.set("mode", v)
+                            }
+                        }
+                    }
+                            Card {
+                        title: "Przezroczystość"
+                        SettingRow {
+                            icon: "blur_on"
+                            title: "Jak w powłoce"
+                            subtitle: "Bierze ustawienie przezroczystości z end4-pC"
+                            Toggle { checked: Store.followShellTransparency; onToggled: Store.set("followShellTransparency", !Store.followShellTransparency) }
+                        }
+                        SettingRow {
+                            visible: !Store.followShellTransparency
+                            icon: "opacity"
+                            title: "Przezroczystość tła"
+                            subtitle: Math.round(Store.transparency * 100) + "%"
+                            MSlider {
+                                from: 0; to: 0.6; stepSize: 0.01
+                                value: Store.transparency
+                                onMoved: Store.set("transparency", value)
+                            }
+                        }
+                    }
+                }
+                Column {
+                    visible: sv.tab === 1
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "Okno i nawigacja"
+                        SettingRow {
+                            icon: "left_panel_close"
+                            title: "Zwinięty pasek boczny"
+                            subtitle: "Same ikony – więcej miejsca na aplikacje (Ctrl+B)"
+                            Toggle { checked: Store.sidebarCollapsed; onToggled: Store.set("sidebarCollapsed", !Store.sidebarCollapsed) }
+                        }
+                        SettingRow {
+                            icon: "tab"
+                            title: "Zakładki na środku paska"
+                            subtitle: "Wyłączone – zakładki zaraz obok logo"
+                            Toggle { checked: Store.tabsCentered; onToggled: Store.set("tabsCentered", !Store.tabsCentered) }
+                        }
+                    }
+                    Card {
+                        title: "Strona główna"
+                        SettingRow {
+                            icon: "view_carousel"
+                            title: "Karuzela polecanych"
+                            subtitle: "Duże banery z popularnymi aplikacjami z Flathub"
+                            Toggle { checked: Store.showHero; onToggled: Store.set("showHero", !Store.showHero) }
+                        }
+                        SText { text: "Półki"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Store.colOnSurfaceVariant; topPadding: 6 }
+                        Flow {
+                            width: parent.width
+                            spacing: 8
+                            Repeater {
+                                model: [["popular","Popularne"],["games","Gry"],["graphics","Grafika"],["multimedia","Muzyka i wideo"],["internet","Internet"],["development","Programowanie"],["office","Biuro"],["utility","Narzędzia"],["aur","AUR"],["github","GitHub"],["appimage","AppImage"]]
+                                Chip {
+                                    required property var modelData
+                                    text: modelData[1]
+                                    icon: "shelves"
+                                    checked: Store.homeShelves[modelData[0]] !== false
+                                    onClicked: {
+                                        const m = Object.assign({}, Store.homeShelves);
+                                        m[modelData[0]] = !checked;
+                                        Store.set("homeShelves", m);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                            Card {
+                        title: "Układ"
+                        SettingRow {
+                            icon: "grid_view"
+                            title: "Gęstość siatki"
+                            subtitle: "Odstępy i szerokość kart"
+                            Segmented {
+                                options: [["compact", "Ciasna"], ["normal", "Normalna"], ["comfortable", "Luźna"]]
+                                value: Store.density
+                                onPicked: v => Store.set("density", v)
+                            }
+                        }
+                        SettingRow {
+                            icon: "aspect_ratio"
+                            title: "Rozmiar kart"
+                            Segmented {
+                                options: [["small", "Małe", "view_list"], ["medium", "Średnie", "view_agenda"], ["large", "Duże", "view_module"]]
+                                value: Store.cardSize
+                                onPicked: v => Store.set("cardSize", v)
+                            }
+                        }
+                        SettingRow {
+                            icon: "rounded_corner"
+                            title: "Zaokrąglenie rogów"
+                            subtitle: Math.round(Store.roundingScale * 100) + "%"
+                            MSlider {
+                                from: 0.3; to: 1.6; stepSize: 0.05
+                                value: Store.roundingScale
+                                onMoved: Store.set("roundingScale", value)
+                            }
+                        }
+                        SettingRow {
+                            icon: "animation"
+                            title: "Animacje"
+                            subtitle: "Otwieranie okna, karty, przejścia"
+                            Toggle { checked: Store.animations; onToggled: Store.set("animations", !Store.animations) }
+                        }
+                    }
+                }
+                Column {
+                    visible: sv.tab === 2
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "Preferowane źródło"
+                        SText {
+                            width: parent.width
+                            text: "Gdy aplikacja jest w kilku miejscach, przycisk „Zainstaluj” wybiera pierwsze źródło z tej listy (inne wybierzesz w szczegółach aplikacji)."
+                            color: Store.colSubtext
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                            bottomPadding: 6
+                        }
+                        Repeater {
+                            model: Store.preferredSources
+                            Rectangle {
+                                id: prow
+                                required property string modelData
+                                required property int index
+                                width: parent.width
+                                height: 50
+                                radius: Store.r(14)
+                                color: Store.colLayer2
+                                Row {
+                                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                                    spacing: 12
+                                    SText { text: (prow.index + 1) + "."; font.pixelSize: 15; font.weight: Font.Bold; color: Store.colPrimary; anchors.verticalCenter: parent.verticalCenter }
+                                    SourceBadge { source: prow.modelData; anchors.verticalCenter: parent.verticalCenter }
+                                    SText { text: Store.sourceInfo[prow.modelData]?.label ?? prow.modelData; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                Row {
+                                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                    Btn {
+                                        kind: "text"; icon: "arrow_upward"; pad: 8
+                                        enabledState: prow.index > 0
+                                        onClicked: {
+                                            const l = Store.preferredSources.slice();
+                                            l.splice(prow.index - 1, 0, l.splice(prow.index, 1)[0]);
+                                            Store.set("preferredSources", l);
+                                        }
+                                    }
+                                    Btn {
+                                        kind: "text"; icon: "arrow_downward"; pad: 8
+                                        enabledState: prow.index < Store.preferredSources.length - 1
+                                        onClicked: {
+                                            const l = Store.preferredSources.slice();
+                                            l.splice(prow.index + 1, 0, l.splice(prow.index, 1)[0]);
+                                            Store.set("preferredSources", l);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                            Card {
+                        title: "Źródła aplikacji"
+                        Repeater {
+                            model: Store.sourceOrder
+                            SettingRow {
+                                id: srow
+                                required property string modelData
+                                icon: Store.sourceInfo[modelData].icon
+                                title: Store.sourceInfo[modelData].label
+                                subtitle: modelData === "arch" ? "Oficjalne repozytoria (pacman, przez okno polkit)"
+                                    : modelData === "aur" ? "Pakiety społeczności – budowane przez yay/paru w tle"
+                                    : modelData === "flatpak" ? (Store.status.flatpak ? "Flathub, instalacja dla użytkownika (bez hasła)" : "Flatpak nie jest zainstalowany")
+                                    : modelData === "github" ? "Najnowsze wydania z GitHuba (AppImage albo .deb przez debtap)"
+                                    : "Katalog AppImageHub, pliki w ~/Applications" + (Store.status.fuse2 ? "" : " · brak fuse2: starsze AppImage rozpakują się przy starcie")
+                                Row {
+                                    spacing: 10
+                                    Btn {
+                                        visible: srow.modelData === "flatpak" && !Store.status.flatpak
+                                        kind: "tonal"; icon: "download"; text: "Zainstaluj Flatpak"
+                                        busy: Store.taskFor({ source: "system", id: "flatpak" }) !== null
+                                        onClicked: Store.enqueue("flatpak", { source: "system", id: "flatpak", name: "flatpak" })
+                                    }
+                                    Btn {
+                                        visible: srow.modelData === "appimage" && !Store.status.fuse2
+                                        kind: "tonal"; icon: "download"; text: "Zainstaluj fuse2"
+                                        busy: Store.taskFor({ source: "system", id: "fuse2" }) !== null
+                                        onClicked: Store.enqueue("fuse2", { source: "system", id: "fuse2", name: "fuse2" })
+                                    }
+                                    Toggle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        checked: Store.sources[srow.modelData]
+                                        onToggled: Store.toggleSource(srow.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Column {
+                    visible: sv.tab === 3
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "Pobieranie"
+                        SettingRow {
+                            icon: "notifications"
+                            title: "Powiadomienia systemowe"
+                            subtitle: "Postęp i zakończenie instalacji w powiadomieniach end4-pC"
+                            Toggle { checked: Store.desktopNotifications; onToggled: Store.set("desktopNotifications", !Store.desktopNotifications) }
+                        }
+                        SettingRow {
+                            icon: "history"
+                            title: "Historia pobierania"
+                            subtitle: "Zakończone zadania w panelu pobierania"
+                            Btn { kind: "tonal"; icon: "delete_sweep"; text: "Wyczyść"; onClicked: Store.clearFinished() }
+                        }
+                    }
+                    Card {
+                        title: "Aktualizacje"
+                        SettingRow {
+                            icon: "update"
+                            title: "Sprawdzaj przy uruchomieniu"
+                            subtitle: "Licznik aktualizacji pojawi się na zakładce „Aktualizacje”"
+                            Toggle { checked: Store.checkUpdatesOnStart; onToggled: Store.set("checkUpdatesOnStart", !Store.checkUpdatesOnStart) }
+                        }
+                        SettingRow {
+                            icon: "autorenew"
+                            title: "Automatyczne aktualizacje"
+                            subtitle: "Flatpak, AppImage i GitHub aktualizują się same w tle"
+                            Segmented {
+                                options: [["off", "Wyłączone"], ["start", "Przy starcie"], ["6h", "Co 6 h"], ["24h", "Raz dziennie"]]
+                                value: Store.autoUpdate
+                                onPicked: v => Store.set("autoUpdate", v)
+                            }
+                        }
+                        SettingRow {
+                            visible: Store.autoUpdate !== "off"
+                            icon: "admin_panel_settings"
+                            title: "Także system (pacman + AUR)"
+                            subtitle: "Wymaga wpisania hasła w oknie przy każdej aktualizacji"
+                            Toggle { checked: Store.autoUpdateSystem; onToggled: Store.set("autoUpdateSystem", !Store.autoUpdateSystem) }
+                        }
+                        SettingRow {
+                            icon: "refresh"
+                            title: "Sprawdź teraz"
+                            Btn { kind: "tonal"; icon: "sync"; text: "Sprawdź"; busy: Store.anyUpdatesLoading; onClicked: Store.checkUpdates() }
+                        }
+                    }
+                    Card {
+                        title: "Pamięć podręczna"
+                        SettingRow {
+                            icon: "cached"
+                            title: "Odśwież katalog"
+                            subtitle: "Pobiera od nowa listy Flathub, AppImageHub, GitHub, AUR i gry (~15 s)"
+                            Btn { kind: "tonal"; icon: "restart_alt"; text: "Odśwież"; busy: Store.catalogLoading; onClicked: Store.clearCache() }
+                        }
+                    }
+                }
+                Column {
+                    visible: sv.tab === 4
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "AppStore"
+                        SettingRow { icon: "storefront"; title: "Wersja 3"; subtitle: Store.catalog.length + " pozycji w katalogu, " + Store.apps.length + " aplikacji po scaleniu źródeł" }
+                        SettingRow { icon: "folder"; title: "Pliki programu"; subtitle: Store.dir.replace(Store.home, "~") }
+                        SettingRow { icon: "tune"; title: "Ustawienia"; subtitle: Store.settingsPath.replace(Store.home, "~") }
+                        SettingRow { icon: "rocket_launch"; title: "AppImage"; subtitle: "~/Applications (wpisy w menu: ~/.local/share/applications/appimage-*.desktop)" }
+                        SettingRow { icon: "database"; title: "Pamięć podręczna i kolejka"; subtitle: "~/.cache/appstore" }
+                    }
+                    Card {
+                        title: "Skróty klawiszowe"
+                        Repeater {
+                            model: [["Super + Shift + I", "Otwórz AppStore"], ["Ctrl + F", "Szukaj"], ["Ctrl + B", "Zwiń / rozwiń pasek boczny"], ["Ctrl + D", "Panel pobierania"], ["Esc", "Wróć / zamknij"], ["Ctrl + Q", "Zamknij AppStore"]]
+                            SettingRow {
+                                id: krow
+                                required property var modelData
+                                icon: "keyboard"
+                                title: modelData[1]
+                                Rectangle {
+                                    width: kt.implicitWidth + 20; height: 30; radius: 10
+                                    color: Store.colLayer2
+                                    SText { id: kt; anchors.centerIn: parent; text: krow.modelData[0]; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                }
+                            }
+                        }
+                    }
+                }
+                Column {
+                    visible: sv.tab === 5
+                    width: parent.width
+                    spacing: 16
+                    Card {
+                        title: "Wine"
+                        SettingRow {
+                            icon: "window"
+                            title: "Wine"
+                            subtitle: Store.status.wine === false ? "Nie jest zainstalowany" : "Programy .exe i .msi przez Wine (prefiksy w ~/.local/share/appstore/wine)"
+                        }
+                        SettingRow {
+                            icon: "extension"
+                            title: "Dodatki Wine"
+                            subtitle: "wine-mono (.NET), wine-gecko (strony HTML w programach), winetricks"
+                            Btn { kind: "tonal"; icon: "download"; text: "Zainstaluj"
+                                busy: Store.taskFor({ source: "system", id: "wineextras" }) !== null
+                                onClicked: Store.enqueue("wineextras", { source: "system", id: "wineextras", name: "dodatki Wine" }) }
+                        }
+                        SettingRow {
+                            icon: "folder_shared"
+                            title: "Wspólny prefiks dla wszystkich programów"
+                            subtitle: "Wyłączone: każdy program ma własny, odizolowany prefiks (bezpieczniej, łatwiej usunąć)"
+                            Toggle { checked: Store.wineSharedPrefix; onToggled: Store.set("wineSharedPrefix", !Store.wineSharedPrefix) }
+                        }
+                        SettingRow {
+                            icon: "format_size"
+                            title: "Skalowanie programów Windows"
+                            subtitle: "DPI ustawiane przy instalacji"
+                            Segmented {
+                                options: [["96", "100%"], ["120", "125%"], ["144", "150%"], ["192", "200%"]]
+                                value: String(Store.wineDpi)
+                                onPicked: v => Store.set("wineDpi", parseInt(v))
+                            }
+                        }
+                    }
+                    Card {
+                        title: "Instalacja z pliku"
+                        SettingRow {
+                            icon: "upload_file"
+                            title: "Obsługiwane formaty"
+                            subtitle: ".exe .msi (Wine) · AppImage · .deb · .rpm · .pkg.tar.zst · .flatpak/.flatpakref · .zip/.tar.gz/.7z (Linux i Windows)"
+                        }
+                        SettingRow {
+                            icon: "drag_pan"
+                            title: "Przeciągnij i upuść"
+                            subtitle: "Upuść plik w dowolnym miejscu okna AppStore, żeby go zainstalować"
+                            Btn { kind: "tonal"; icon: "folder_open"; text: "Wybierz plik…"; onClicked: Store.pickFile() }
+                        }
+                    }
+                }
+        }
+    }
+}
