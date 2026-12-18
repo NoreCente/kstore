@@ -12,8 +12,14 @@ PKG_DIR=$(dirname "$(readlink -f "$0")")
 ROOT_DIR=$(dirname "$PKG_DIR")
 cd "$PKG_DIR"
 
-REPO="${KSTORE_REPO:-kondzio444/kstore}"
+REPO="${KSTORE_REPO:-RedPands2221/kstore}"
 URL="https://github.com/$REPO"
+case "$REPO" in
+    *TWOJ_LOGIN*|*YOUR_USER*|*" "*)
+        echo "BŁĄD: podaj prawdziwy login GitHub w KSTORE_REPO (np. KSTORE_REPO=RedPands2221/kstore)" >&2
+        exit 2
+        ;;
+esac
 PUSH_AUR=0
 PUSH_AUR_GIT=0
 PUSH_PACMAN_REPO=0
@@ -44,9 +50,6 @@ VER=$(sed -n 's/^pkgver=//p' PKGBUILD)
 REL=$(sed -n 's/^pkgrel=//p' PKGBUILD)
 TAG="v$VER"
 
-echo "== Aktualizuję URL w plikach PKGBUILD -> $URL"
-sed -i "s|^url=.*|url=\"$URL\"|" PKGBUILD aur/PKGBUILD aur-git/PKGBUILD
-
 cd "$ROOT_DIR"
 if [ ! -d .git ]; then
     echo "== Inicjalizuję repozytorium git"
@@ -55,6 +58,17 @@ fi
 if [ -n "$(git status --porcelain)" ]; then
     echo "BŁĄD: w repozytorium są niezatwierdzone zmiany. Najpierw wykonaj git add/commit." >&2
     exit 1
+fi
+
+cd "$PKG_DIR"
+sed -i "s|^url=.*|url=\"$URL\"|" PKGBUILD aur/PKGBUILD aur-git/PKGBUILD
+cd "$ROOT_DIR"
+if [ -n "$(git status --porcelain)" ]; then
+    echo "== Aktualizuję URL w plikach PKGBUILD -> $URL"
+    ( cd "$PKG_DIR/aur" && makepkg --printsrcinfo > .SRCINFO )
+    ( cd "$PKG_DIR/aur-git" && makepkg --printsrcinfo > .SRCINFO )
+    git add packaging/PKGBUILD packaging/aur/PKGBUILD packaging/aur/.SRCINFO packaging/aur-git/PKGBUILD packaging/aur-git/.SRCINFO
+    git commit -m "Set repository URL to $REPO"
 fi
 
 if ! gh repo view "$REPO" >/dev/null 2>&1; then
@@ -123,7 +137,7 @@ push_aur_dir() {
             echo "Brak zmian w $aur_pkg"
         else
             git commit -m "Update $aur_pkg to $VER-$REL"
-            git push origin master
+            git push -u origin HEAD:master
         fi
     )
     rm -rf "$tmp"

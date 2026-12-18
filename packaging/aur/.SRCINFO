@@ -2,7 +2,7 @@ pkgbase = kstore
 	pkgdesc = Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, .deb/.rpm/.exe przez Wine) dla Quickshell
 	pkgver = 5.2.0
 	pkgrel = 1
-	url = https://github.com/kondzio444/kstore
+	url = https://github.com/RedPands2221/kstore
 	arch = x86_64
 	arch = aarch64
 	license = MIT
@@ -33,7 +33,7 @@ pkgbase = kstore
 	conflicts = kstore-git
 	options = !strip
 	options = !debug
-	source = kstore-5.2.0.tar.gz::https://github.com/kondzio444/kstore/archive/refs/tags/v5.2.0.tar.gz
+	source = kstore-5.2.0.tar.gz::https://github.com/RedPands2221/kstore/archive/refs/tags/v5.2.0.tar.gz
 	sha256sums = SKIP
 
 pkgname = kstore

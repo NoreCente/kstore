@@ -1,11 +1,11 @@
-# Maintainer: kondzio444 <kondzio444@users.noreply.github.com>
+# Maintainer: RedPands2221 <RedPands2221@users.noreply.github.com>
 # Wariant VCS (z gałęzi main):   yay -S kstore-git
 pkgname=kstore-git
 pkgver=5.2.0.r0
 pkgrel=1
 pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, .deb/.rpm/.exe przez Wine) dla Quickshell (git)"
 arch=('x86_64' 'aarch64')
-url="https://github.com/kondzio444/kstore"
+url="https://github.com/RedPands2221/kstore"
 license=('MIT')
 depends=(
     'quickshell'
