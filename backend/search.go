@@ -213,10 +213,17 @@ func cmdSearch(source, q string) ([]map[string]any, error) {
 	if q == "" {
 		return []map[string]any{}, nil
 	}
+	d := detectDistro()
 	switch source {
 	case "arch":
+		if d.NativePM != "arch" {
+			return nativeSearch(d, q)
+		}
 		return searchArch(q)
 	case "aur":
+		if !d.SupportsAUR {
+			return []map[string]any{}, nil
+		}
 		return searchAUR(q)
 	case "flatpak":
 		return searchFlatpak(q)
@@ -231,7 +238,11 @@ func cmdSearch(source, q string) ([]map[string]any, error) {
 
 func cmdSearchAll(q string) map[string]any {
 	q = strings.TrimSpace(q)
-	sources := []string{"arch", "aur", "flatpak", "appimage", "github"}
+	d := detectDistro()
+	sources := []string{"arch", "flatpak", "appimage", "github"}
+	if d.SupportsAUR {
+		sources = []string{"arch", "aur", "flatpak", "appimage", "github"}
+	}
 	results := map[string][]map[string]any{}
 	errorsMap := map[string]string{}
 	var mu sync.Mutex

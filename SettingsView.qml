@@ -274,7 +274,9 @@ Item {
                     SettingRow {
                         icon: "filter_list"; title: "Domyślne źródło w Katalogu"
                         Segmented {
-                            options: [["", "Wszystkie"], ["arch", "Arch"], ["flatpak", "Flathub"], ["aur", "AUR"]]
+                            options: Store.supportsAUR
+                                ? [["", "Wszystkie"], ["arch", Store.nativeShort], ["flatpak", "Flathub"], ["aur", "AUR"]]
+                                : [["", "Wszystkie"], ["arch", Store.nativeShort], ["flatpak", "Flathub"]]
                             value: Store.defaultCatalogSource; onPicked: v => Store.set("defaultCatalogSource", v)
                         }
                     }
@@ -344,7 +346,9 @@ Item {
                     Flow {
                         width: parent.width; spacing: 8
                         Repeater {
-                            model: [["popular","Popularne"],["arch","Arch"],["games","Gry"],["graphics","Grafika"],["multimedia","Media"],["internet","Internet"],["development","Dev"],["office","Biuro"],["utility","Narzędzia"],["aur","AUR"],["github","GitHub"],["appimage","AppImage"]]
+                            model: [["popular","Popularne"],["arch",Store.nativeShort],["games","Gry"],["graphics","Grafika"],["multimedia","Media"],["internet","Internet"],["development","Dev"],["office","Biuro"],["utility","Narzędzia"]]
+                                .concat(Store.supportsAUR ? [["aur","AUR"]] : [])
+                                .concat([["github","GitHub"],["appimage","AppImage"]])
                             Chip {
                                 required property var modelData
                                 text: modelData[1]; icon: "shelves"
@@ -499,7 +503,9 @@ Item {
                     }
                     SettingRow {
                         icon: "bolt"; title: "Równoległe sprawdzanie aktualizacji (Go)"
-                        subtitle: "Sprawdza Arch, AUR, Flatpak, AppImage i GitHub jednocześnie"
+                        subtitle: Store.supportsAUR
+                            ? ("Sprawdza " + Store.nativeShort + ", AUR, Flatpak, AppImage i GitHub jednocześnie")
+                            : ("Sprawdza " + Store.nativeShort + ", Flatpak, AppImage i GitHub jednocześnie")
                         Toggle { checked: Store.updatesParallel; onToggled: Store.set("updatesParallel", !Store.updatesParallel) }
                     }
                     // Tabela świeżości
@@ -601,7 +607,8 @@ Item {
                             required property string modelData
                             icon: Store.sourceInfo[modelData].icon
                             title: Store.sourceInfo[modelData].label
-                            subtitle: modelData === "arch" ? "Oficjalne repozytoria (pacman, okno hasła KStore)"
+                            subtitle: modelData === "arch"
+                                ? (Store.isArch ? "Oficjalne repozytoria (pacman, okno hasła KStore)" : (Store.nativeLabel + (Store.distro.nativePM === "nix" ? " (profil użytkownika, bez hasła)" : " (okno hasła KStore)")))
                                 : modelData === "aur" ? "Pakiety społeczności (" + (Store.status.aurHelper || "brak helpera") + ")"
                                 : modelData === "flatpak" ? (Store.status.flatpak ? "Flathub, instalacja dla użytkownika (bez hasła)" : "Flatpak nie jest zainstalowany")
                                 : modelData === "github" ? "Najnowsze wydania z GitHuba (AppImage, .deb, .rpm, .exe)"
@@ -661,7 +668,8 @@ Item {
                         Segmented { options: [["off", "Wył."], ["start", "Start"], ["6h", "Co 6 h"], ["24h", "Co 24 h"]]; value: Store.autoUpdate; onPicked: v => Store.set("autoUpdate", v) }
                     }
                     SettingRow {
-                        visible: Store.autoUpdate !== "off"; icon: "admin_panel_settings"; title: "Włącz także system (pacman + AUR)"
+                        visible: Store.autoUpdate !== "off"; icon: "admin_panel_settings"
+                        title: Store.isArch ? "Włącz także system (pacman + AUR)" : ("Włącz także system (" + Store.nativeShort + ")")
                         Toggle { checked: Store.autoUpdateSystem; onToggled: Store.set("autoUpdateSystem", !Store.autoUpdateSystem) }
                     }
                     SettingRow {
@@ -683,6 +691,7 @@ Item {
                         Toggle { checked: Store.confirmDestructive; onToggled: Store.set("confirmDestructive", !Store.confirmDestructive) }
                     }
                     SettingRow {
+                        visible: Store.isArch
                         icon: "cleaning_services"; title: "Domyślny tryb czyszczenia pacmana"
                         subtitle: "Tryb -Sc zachowuje zainstalowane wersje do ewentualnego cofnięcia"
                         Segmented {
@@ -734,7 +743,7 @@ Item {
                     SettingRow {
                         icon: "save"; title: "Eksportuj kopię"
                         subtitle: Store.backupInfo?.counts
-                            ? "Zapisano: " + Store.backupInfo.counts.arch + " Arch · " + Store.backupInfo.counts.aur + " AUR · " + Store.backupInfo.counts.flatpak + " Flatpak"
+                            ? ("Zapisano: " + Store.backupInfo.counts.arch + " " + Store.nativeShort + (Store.supportsAUR ? (" · " + Store.backupInfo.counts.aur + " AUR") : "") + " · " + Store.backupInfo.counts.flatpak + " Flatpak")
                             : "Zapisuje listę pakietów w ~/.config/kstore/backup-*.json"
                         Btn { kind: "tonal"; icon: "download"; text: "Eksportuj"; busy: Store.backupLoading; onClicked: Store.exportBackup() }
                     }
@@ -756,7 +765,7 @@ Item {
                     SettingRow {
                         icon: "memory"; title: "KStore " + Store.version + " (backend: Go)"
                         subtitle: Store.diagnostics
-                            ? (Store.diagnostics.goVersion + " · " + Store.diagnostics.os + "/" + Store.diagnostics.arch + " · " + Store.catalog.length + " pozycji w katalogu")
+                            ? ((Store.diagnostics.distro?.prettyName ?? "Linux") + " · " + (Store.diagnostics.distro?.nativeLabel ?? Store.nativeLabel) + " · " + Store.diagnostics.goVersion + " · " + Store.catalog.length + " pozycji")
                             : "Ładuję diagnostykę…"
                         Row {
                             spacing: 8

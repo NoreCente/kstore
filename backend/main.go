@@ -15,7 +15,7 @@ func main() {
 	initEnv()
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "użycie: kstore-backend <komenda> [argumenty] [--refresh]")
-		fmt.Fprintln(os.Stderr, "komendy: version|status|catalog|collections|search|search-all|discover|games|featured|installed|updates|details|launch|launchable|theme|cleanup-info|cleanup|backup-export|backup-import|self-check|self-update|gh-assets|gh-deb|gh-install|gh-update|github-install|github-update|appimage-install|appimage-update|appimage-remove|appimage-add|flatpak-install|file-install|deb-build|remove-entry|local-files|pick-file|icons|cache-stats|clear-cache|diagnostics|pacman|yay|download|enqueue|cancel|cancel-queued|retry|clear|worker|root-helper")
+		fmt.Fprintln(os.Stderr, "komendy: version|distro|native|status|catalog|collections|search|search-all|discover|games|featured|installed|updates|details|launch|launchable|theme|cleanup-info|cleanup|backup-export|backup-import|self-check|self-update|gh-assets|gh-deb|gh-install|gh-update|github-install|github-update|appimage-install|appimage-update|appimage-remove|appimage-add|flatpak-install|file-install|deb-build|remove-entry|local-files|pick-file|icons|cache-stats|clear-cache|diagnostics|pacman|yay|download|enqueue|cancel|cancel-queued|retry|clear|worker|root-helper")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -25,7 +25,7 @@ func main() {
 	rawArgs := os.Args[2:]
 	force := false
 	args := rawArgs
-	if cmd != "pacman" && cmd != "yay" && cmd != "enqueue" && cmd != "icons" {
+	if cmd != "pacman" && cmd != "yay" && cmd != "native" && cmd != "enqueue" && cmd != "icons" {
 		force, args = parseFlags(rawArgs)
 	}
 	arg := func(i int) string {
@@ -49,6 +49,11 @@ func main() {
 			"arch":      runtime.GOARCH,
 			"repo":      selfRepo,
 		}
+	case "distro":
+		jsonOut = true
+		res = detectDistro()
+	case "native":
+		err = cmdNative(args)
 	case "status":
 		jsonOut = true
 		res = cmdStatus()

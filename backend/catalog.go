@@ -858,13 +858,14 @@ func catalogGitHub(force bool) ([]ghRepoEntry, error) {
 
 func cmdCatalog(force bool) map[string]any {
 	t0 := time.Now()
+	d := detectDistro()
 	var instP map[string]string
 	var instF map[string]flatpakEntry
 	var db map[string]map[string]any
 
 	var wgLocal sync.WaitGroup
 	wgLocal.Add(3)
-	go func() { defer wgLocal.Done(); instP = pacmanInstalled() }()
+	go func() { defer wgLocal.Done(); instP = installedPackagesMap() }()
 	go func() { defer wgLocal.Done(); instF = flatpakInstalled() }()
 	go func() { defer wgLocal.Done(); db = dbLoad() }()
 
@@ -882,13 +883,20 @@ func cmdCatalog(force bool) map[string]any {
 		aurErr  error
 	)
 	var wg sync.WaitGroup
-	wg.Add(6)
-	go func() { defer wg.Done(); flathub, fhErr = catalogFlathub(force) }()
-	go func() { defer wg.Done(); arch, archErr = catalogArch(force) }()
-	go func() { defer wg.Done(); pop = archPopularity(force) }()
-	go func() { defer wg.Done(); aiFeed, aiErr = appImageFeed(force) }()
-	go func() { defer wg.Done(); ghList, ghErr = catalogGitHub(force) }()
-	go func() { defer wg.Done(); aurList, aurErr = catalogAUR(5000, force) }()
+	if d.NativePM == "arch" {
+		wg.Add(6)
+		go func() { defer wg.Done(); flathub, fhErr = catalogFlathub(force) }()
+		go func() { defer wg.Done(); arch, archErr = catalogArch(force) }()
+		go func() { defer wg.Done(); pop = archPopularity(force) }()
+		go func() { defer wg.Done(); aiFeed, aiErr = appImageFeed(force) }()
+		go func() { defer wg.Done(); ghList, ghErr = catalogGitHub(force) }()
+		go func() { defer wg.Done(); aurList, aurErr = catalogAUR(5000, force) }()
+	} else {
+		wg.Add(3)
+		go func() { defer wg.Done(); flathub, fhErr = catalogFlathub(force) }()
+		go func() { defer wg.Done(); aiFeed, aiErr = appImageFeed(force) }()
+		go func() { defer wg.Done(); ghList, ghErr = catalogGitHub(force) }()
+	}
 	wg.Wait()
 	wgLocal.Wait()
 
@@ -911,72 +919,76 @@ func cmdCatalog(force bool) map[string]any {
 		}
 	}
 
-	if archErr != nil {
-		errorsMap["arch"] = archErr.Error()
+	if d.NativePM != "arch" {
+		res = append(res, nativeCatalogItems(d, instP)...)
 	} else {
-		for dep := range depFilter {
-			delete(pop, dep)
-		}
-		sort.SliceStable(arch, func(i, j int) bool {
-			pi, pj := pop[arch[i].ID], pop[arch[j].ID]
-			if pi != pj {
-				return pi > pj
-			}
-			return strings.ToLower(arch[i].Name) < strings.ToLower(arch[j].Name)
-		})
-		for i, a := range arch {
-			seenArch[a.ID] = true
-			_, installed := instP[a.ID]
-			m := newItem("arch", a.ID, a.Name, a.Summary, "", a.Icon, a.ID, installed)
-			m["cats"] = a.Cats
-			m["repo"] = a.Repo
-			m["rank"] = i
-			m["appid"] = strings.TrimSuffix(a.AppID, ".desktop")
-			res = append(res, m)
-		}
-	}
-
-	var extraIDs []string
-	for _, e := range extraArchCatalog {
-		if !seenArch[e.ID] {
-			extraIDs = append(extraIDs, e.ID)
-		}
-	}
-	extraInfo := map[string]map[string]string{}
-	if len(extraIDs) > 0 {
-		cmdArgs := append([]string{"-Si"}, extraIDs...)
-		_, eo, _ := runCmd(20*time.Second, nil, "pacman", cmdArgs...)
-		for _, p := range parsePacmanInfo(eo) {
-			if n := p["Name"]; n != "" {
-				extraInfo[n] = p
-			}
-		}
-	}
-	for _, e := range extraArchCatalog {
-		if seenArch[e.ID] {
-			continue
-		}
-		_, installed := instP[e.ID]
-		if pi, ok := extraInfo[e.ID]; ok {
-			seenArch[e.ID] = true
-			summ := e.Summary
-			if summ == "" {
-				summ = pi["Description"]
-			}
-			m := newItem("arch", e.ID, e.Name, summ, pi["Version"], "", e.IconName, installed)
-			m["cats"] = e.Cats
-			m["repo"] = pi["Repository"]
-			m["developer"] = e.Developer
-			m["rank"] = e.Rank
-			m["appid"] = e.ID
-			res = append(res, m)
+		if archErr != nil {
+			errorsMap["arch"] = archErr.Error()
 		} else {
-			seenAUR[e.ID] = true
-			m := newItem("aur", e.ID, e.Name, e.Summary, "", "", e.IconName, installed)
-			m["cats"] = e.Cats
-			m["developer"] = e.Developer
-			m["rank"] = e.Rank
-			res = append(res, m)
+			for dep := range depFilter {
+				delete(pop, dep)
+			}
+			sort.SliceStable(arch, func(i, j int) bool {
+				pi, pj := pop[arch[i].ID], pop[arch[j].ID]
+				if pi != pj {
+					return pi > pj
+				}
+				return strings.ToLower(arch[i].Name) < strings.ToLower(arch[j].Name)
+			})
+			for i, a := range arch {
+				seenArch[a.ID] = true
+				_, installed := instP[a.ID]
+				m := newItem("arch", a.ID, a.Name, a.Summary, "", a.Icon, a.ID, installed)
+				m["cats"] = a.Cats
+				m["repo"] = a.Repo
+				m["rank"] = i
+				m["appid"] = strings.TrimSuffix(a.AppID, ".desktop")
+				res = append(res, m)
+			}
+		}
+
+		var extraIDs []string
+		for _, e := range extraArchCatalog {
+			if !seenArch[e.ID] {
+				extraIDs = append(extraIDs, e.ID)
+			}
+		}
+		extraInfo := map[string]map[string]string{}
+		if len(extraIDs) > 0 {
+			cmdArgs := append([]string{"-Si"}, extraIDs...)
+			_, eo, _ := runCmd(20*time.Second, nil, "pacman", cmdArgs...)
+			for _, p := range parsePacmanInfo(eo) {
+				if n := p["Name"]; n != "" {
+					extraInfo[n] = p
+				}
+			}
+		}
+		for _, e := range extraArchCatalog {
+			if seenArch[e.ID] {
+				continue
+			}
+			_, installed := instP[e.ID]
+			if pi, ok := extraInfo[e.ID]; ok {
+				seenArch[e.ID] = true
+				summ := e.Summary
+				if summ == "" {
+					summ = pi["Description"]
+				}
+				m := newItem("arch", e.ID, e.Name, summ, pi["Version"], "", e.IconName, installed)
+				m["cats"] = e.Cats
+				m["repo"] = pi["Repository"]
+				m["developer"] = e.Developer
+				m["rank"] = e.Rank
+				m["appid"] = e.ID
+				res = append(res, m)
+			} else {
+				seenAUR[e.ID] = true
+				m := newItem("aur", e.ID, e.Name, e.Summary, "", "", e.IconName, installed)
+				m["cats"] = e.Cats
+				m["developer"] = e.Developer
+				m["rank"] = e.Rank
+				res = append(res, m)
+			}
 		}
 	}
 
@@ -1045,35 +1057,37 @@ func cmdCatalog(force bool) map[string]any {
 		}
 	}
 
-	if aurErr != nil {
-		errorsMap["aur"] = aurErr.Error()
-	} else {
-		for i, a := range aurList {
-			if seenAUR[a.ID] {
+	if d.SupportsAUR {
+		if aurErr != nil {
+			errorsMap["aur"] = aurErr.Error()
+		} else {
+			for i, a := range aurList {
+				if seenAUR[a.ID] {
+					continue
+				}
+				seenAUR[a.ID] = true
+				_, installed := instP[a.ID]
+				m := newItem("aur", a.ID, a.Name, a.Summary, a.Version, "", a.ID, installed)
+				m["cats"] = categorizeAUR(a.Name, a.Summary)
+				m["votes"] = a.Votes
+				m["pop"] = a.Pop
+				m["rank"] = i
+				res = append(res, m)
+			}
+		}
+
+		for _, e := range extraAURCatalog {
+			if seenAUR[e.ID] {
 				continue
 			}
-			seenAUR[a.ID] = true
-			_, installed := instP[a.ID]
-			m := newItem("aur", a.ID, a.Name, a.Summary, a.Version, "", a.ID, installed)
-			m["cats"] = categorizeAUR(a.Name, a.Summary)
-			m["votes"] = a.Votes
-			m["pop"] = a.Pop
-			m["rank"] = i
+			seenAUR[e.ID] = true
+			_, installed := instP[e.ID]
+			m := newItem("aur", e.ID, e.Name, e.Summary, "", "", e.IconName, installed)
+			m["cats"] = e.Cats
+			m["developer"] = e.Developer
+			m["rank"] = e.Rank
 			res = append(res, m)
 		}
-	}
-
-	for _, e := range extraAURCatalog {
-		if seenAUR[e.ID] {
-			continue
-		}
-		seenAUR[e.ID] = true
-		_, installed := instP[e.ID]
-		m := newItem("aur", e.ID, e.Name, e.Summary, "", "", e.IconName, installed)
-		m["cats"] = e.Cats
-		m["developer"] = e.Developer
-		m["rank"] = e.Rank
-		res = append(res, m)
 	}
 
 	return map[string]any{
@@ -1085,49 +1099,96 @@ func cmdCatalog(force bool) map[string]any {
 }
 
 func cmdCollections(force bool) []map[string]any {
+	d := detectDistro()
 	var instP map[string]string
 	var instF map[string]flatpakEntry
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); instP = pacmanInstalled() }()
+	go func() { defer wg.Done(); instP = installedPackagesMap() }()
 	go func() { defer wg.Done(); instF = flatpakInstalled() }()
 
-	archSet := map[string]bool{}
-	for _, col := range collections {
-		for _, p := range col.Packages {
-			if p.Source == "arch" {
-				archSet[p.ID] = true
-			}
-		}
-	}
-	archIDs := make([]string, 0, len(archSet))
-	for id := range archSet {
-		archIDs = append(archIDs, id)
-	}
-	sort.Strings(archIDs)
 	archInfo := map[string]map[string]string{}
-	if len(archIDs) > 0 {
-		cmdArgs := append([]string{"-Si"}, archIDs...)
-		_, o, _ := runCmd(30*time.Second, nil, "pacman", cmdArgs...)
-		for _, p := range parsePacmanInfo(o) {
-			if n := p["Name"]; n != "" {
-				archInfo[n] = p
+	aurCache := map[string]aurCatEntry{}
+	if d.NativePM == "arch" {
+		archSet := map[string]bool{}
+		for _, col := range collections {
+			for _, p := range col.Packages {
+				if p.Source == "arch" {
+					archSet[p.ID] = true
+				}
 			}
 		}
-	}
-	aurCache := map[string]aurCatEntry{}
-	if list, err := catalogAUR(5000, force); err == nil {
-		for _, a := range list {
-			aurCache[a.ID] = a
+		archIDs := make([]string, 0, len(archSet))
+		for id := range archSet {
+			archIDs = append(archIDs, id)
+		}
+		sort.Strings(archIDs)
+		if len(archIDs) > 0 {
+			cmdArgs := append([]string{"-Si"}, archIDs...)
+			_, o, _ := runCmd(30*time.Second, nil, "pacman", cmdArgs...)
+			for _, p := range parsePacmanInfo(o) {
+				if n := p["Name"]; n != "" {
+					archInfo[n] = p
+				}
+			}
+		}
+		if list, err := catalogAUR(5000, force); err == nil {
+			for _, a := range list {
+				aurCache[a.ID] = a
+			}
 		}
 	}
 	wg.Wait()
+
+	// On non-Arch distros, map curated universalApps by normalized name for native package names.
+	uniByName := map[string]string{}
+	if d.NativePM != "arch" && d.NativePM != "none" {
+		for _, u := range universalApps {
+			if pkg := u.pkg[d.NativePM]; pkg != "" {
+				uniByName[normKey(u.name)] = pkg
+				uniByName[normKey(u.icon)] = pkg
+			}
+		}
+	}
 
 	outCols := make([]map[string]any, 0, len(collections))
 	for _, col := range collections {
 		pkgs := make([]map[string]any, 0, len(col.Packages))
 		instCnt := 0
 		for _, p := range col.Packages {
+			if d.NativePM != "arch" {
+				if p.Source == "aur" {
+					continue
+				}
+				pkgID := p.ID
+				if mapped := uniByName[normKey(p.Label)]; mapped != "" {
+					pkgID = mapped
+				} else if mapped := uniByName[normKey(p.ID)]; mapped != "" {
+					pkgID = mapped
+				} else if d.NativePM == "none" {
+					continue
+				} else if instP[pkgID] == "" {
+					continue
+				}
+				_, installed := instP[pkgID]
+				if !installed {
+					if idx := strings.IndexByte(pkgID, '/'); idx >= 0 {
+						_, installed = instP[pkgID[idx+1:]]
+					}
+				}
+				if installed {
+					instCnt++
+				}
+				icName := iconOverrides[p.ID]
+				if icName == "" {
+					icName = p.ID
+				}
+				m := newItem("arch", pkgID, p.Label, "", instP[pkgID], "", icName, installed)
+				m["repo"] = d.NativeShort
+				m["pm"] = d.NativePM
+				pkgs = append(pkgs, m)
+				continue
+			}
 			installed := false
 			if p.Source == "flatpak" {
 				_, installed = instF[p.ID]
@@ -1167,6 +1228,9 @@ func cmdCollections(force bool) []map[string]any {
 				m["votes"] = a.Votes
 				pkgs = append(pkgs, m)
 			}
+		}
+		if d.NativePM != "arch" && len(pkgs) == 0 {
+			continue
 		}
 		outCols = append(outCols, map[string]any{
 			"id":             col.ID,
@@ -1460,9 +1524,10 @@ func cmdFeatured(force bool) []map[string]any {
 }
 
 func cmdDiscover() map[string]any {
+	d := detectDistro()
 	res := map[string]any{}
 	instF := flatpakInstalled()
-	instP := pacmanInstalled()
+	instP := installedPackagesMap()
 	db := dbLoad()
 	var dPop struct {
 		Hits []struct {
@@ -1514,17 +1579,21 @@ func cmdDiscover() map[string]any {
 	} else {
 		res["appimageError"] = err.Error()
 	}
-	_, o, _ := runCmd(30*time.Second, nil, "pacman", append([]string{"-Si"}, archPicks...)...)
 	var archOut []map[string]any
-	for _, p := range parsePacmanInfo(o) {
-		n := p["Name"]
-		if n == "" {
-			continue
+	if d.NativePM == "arch" {
+		_, o, _ := runCmd(30*time.Second, nil, "pacman", append([]string{"-Si"}, archPicks...)...)
+		for _, p := range parsePacmanInfo(o) {
+			n := p["Name"]
+			if n == "" {
+				continue
+			}
+			_, installed := instP[n]
+			m := newItem("arch", n, n, p["Description"], p["Version"], "", n, installed)
+			m["repo"] = p["Repository"]
+			archOut = append(archOut, m)
 		}
-		_, installed := instP[n]
-		m := newItem("arch", n, n, p["Description"], p["Version"], "", n, installed)
-		m["repo"] = p["Repository"]
-		archOut = append(archOut, m)
+	} else {
+		archOut = nativeCatalogItems(d, instP)
 	}
 	res["arch"] = archOut
 	return res

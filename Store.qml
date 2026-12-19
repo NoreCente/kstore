@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "7.3.2"
+    readonly property string version: "7.4.0"
     readonly property string home: Quickshell.env("HOME")
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"
@@ -384,10 +384,20 @@ Singleton {
     readonly property real minCardWidth: (cardSize === "large" ? 204 : cardSize === "small" ? 250 : 320) * densityFactor
     readonly property int sidebarExpandedWidth: sidebarWidth === "narrow" ? 214 : sidebarWidth === "wide" ? 286 : 246
 
-    // ------------------------------------------------------------ źródła
-    readonly property var sourceOrder: ["flatpak", "arch", "appimage", "github", "aur"]
+    // ------------------------------------------------------------ dystrybucja i źródła (7.4)
+    readonly property var distro: status.distro ?? ({
+        prettyName: "Linux", family: "arch", nativePM: "arch",
+        nativeLabel: "Arch Linux", nativeShort: "Arch",
+        supportsAUR: true, supportsDeb: true, supportsRPM: true,
+        availablePMs: ["arch"], universalMode: false
+    })
+    readonly property bool isArch: (distro.nativePM ?? "arch") === "arch"
+    readonly property bool supportsAUR: distro.supportsAUR ?? true
+    readonly property string nativeLabel: distro.nativeLabel ?? "Arch Linux"
+    readonly property string nativeShort: distro.nativeShort ?? "Arch"
+    readonly property var sourceOrder: supportsAUR ? ["flatpak", "arch", "appimage", "github", "aur"] : ["flatpak", "arch", "appimage", "github"]
     readonly property var sourceInfo: ({
-        arch: { label: "Arch Linux", short: "Arch", icon: "inventory_2" },
+        arch: { label: nativeLabel, short: nativeShort, icon: "inventory_2" },
         aur: { label: "AUR", short: "AUR", icon: "construction" },
         flatpak: { label: "Flathub", short: "Flatpak", icon: "package_2" },
         appimage: { label: "AppImage", short: "AppImage", icon: "rocket_launch" },
@@ -991,8 +1001,8 @@ Singleton {
         const id = it.id;
         if (it.source === "system" && action === "cleanup") return [backend, "cleanup", id];
         switch (it.source + "/" + action) {
-        case "arch/install": return [backend, "pacman", "-S", "--needed", "--noconfirm", id];
-        case "arch/remove":
+        case "arch/install": return isArch ? [backend, "pacman", "-S", "--needed", "--noconfirm", id] : [backend, "native", "install", id];
+        case "arch/remove": return isArch ? [backend, "pacman", "-Rns", "--noconfirm", id] : [backend, "native", "remove", id];
         case "aur/remove": return [backend, "pacman", "-Rns", "--noconfirm", id];
         case "aur/install":
         case "aur/update": return [backend, "yay", "-S", "--needed", id];
@@ -1012,13 +1022,13 @@ Singleton {
         case "wine/remove":
         case "portable/remove": return [backend, "remove-entry", id];
         case "file/install": return [backend, "file-install", id];
-        case "system/wineextras": return [backend, "pacman", "-S", "--needed", "--noconfirm", "wine-mono", "wine-gecko", "winetricks"];
+        case "system/wineextras": return isArch ? [backend, "pacman", "-S", "--needed", "--noconfirm", "wine-mono", "wine-gecko", "winetricks"] : [backend, "native", "install", "winetricks"];
         case "appimage-local/install": return [backend, "appimage-add", id];
-        case "deb/install": return ["sh", dir + "/deb-install.sh", id];
+        case "deb/install": return distro.nativePM === "apt" ? [backend, "file-install", id] : ["sh", dir + "/deb-install.sh", id];
         case "github/deb": return ["sh", dir + "/deb-install.sh", "github:" + id];
-        case "system/update": return status.yay ? [backend, "yay", "-Syu"] : [backend, "pacman", "-Syu", "--noconfirm"];
-        case "system/flatpak": return [backend, "pacman", "-S", "--needed", "--noconfirm", "flatpak"];
-        case "system/fuse2": return [backend, "pacman", "-S", "--needed", "--noconfirm", "fuse2"];
+        case "system/update": return isArch ? (status.yay ? [backend, "yay", "-Syu"] : [backend, "pacman", "-Syu", "--noconfirm"]) : [backend, "native", "update-all"];
+        case "system/flatpak": return isArch ? [backend, "pacman", "-S", "--needed", "--noconfirm", "flatpak"] : [backend, "native", "install", "flatpak"];
+        case "system/fuse2": return isArch ? [backend, "pacman", "-S", "--needed", "--noconfirm", "fuse2"] : [backend, "native", "install", distro.nativePM === "apt" ? "libfuse2t64" : distro.nativePM === "dnf" ? "fuse-libs" : "fuse2"];
         case "kstore/selfupdate": return [backend, "self-update"];
         }
         return null;
@@ -1031,13 +1041,14 @@ Singleton {
         const cmd = commandFor(action, it);
         if (!cmd) return;
         const slim = { source: it.source, id: it.id, name: it.name, icon: it.icon ?? "", installation: it.installation ?? "" };
-        const isRootCmd = cmd.includes("pacman") || (cmd.includes("cleanup") && (idIsRoot(it.id)));
+        const isRootCmd = isArch && (cmd.includes("pacman") || (cmd.includes("cleanup") && idIsRoot(it.id)));
+        const needsAuth = isRootCmd || cmd.includes("yay") || cmd[0] === "sh" || (cmd.includes("native") && distro.nativePM !== "nix");
         const t = { key: key(it), label: (actionLabels[action] ?? action) + ": " + it.name, action: action,
             item: slim, cmd: cmd, root: isRootCmd };
         tasks = tasks.concat([Object.assign({ id: "pending-" + Date.now(), status: "queued", progress: -1, line: "Dodano do kolejki" }, t)]);
         taskPollBoost = 25;
         Quickshell.execDetached([backend, "enqueue", JSON.stringify(t)]);
-        toast(action === "remove" ? "delete" : "download", t.label, isRootCmd || cmd.includes("yay") || cmd[0] === "sh" ? "Dodano do kolejki (okno hasła KStore)" : "Dodano do pobierania", null);
+        toast(action === "remove" ? "delete" : "download", t.label, needsAuth ? "Dodano do kolejki (okno hasła KStore)" : "Dodano do pobierania", null);
     }
     function idIsRoot(id) { return id === "orphans" || id === "pacman-cache" || id === "pacman-cache-keep"; }
     function cancel(t) { taskPollBoost = 10; Quickshell.execDetached([backend, "cancel", t.id]); }
@@ -1048,7 +1059,7 @@ Singleton {
         if (src === "flatpak")
             enqueue("updateall", { source: "flatpak", id: "*", name: "wszystkie Flatpaki" });
         else if (src === "arch" || src === "aur")
-            enqueue("update", { source: "system", id: "update", name: "system (pacman + AUR)" });
+            enqueue("update", { source: "system", id: "update", name: isArch ? "system (pacman + AUR)" : ("system (" + nativeShort + ")") });
         else
             for (const it of updates[src] ?? [])
                 enqueue("update", it);
@@ -1131,7 +1142,18 @@ Singleton {
     function installCommand(it) {
         if (!it) return "";
         switch (it.source) {
-        case "arch": return "sudo pacman -S " + it.id;
+        case "arch":
+            switch (distro.nativePM) {
+            case "apt": return "sudo apt install " + it.id;
+            case "dnf": return "sudo dnf install " + it.id;
+            case "zypper": return "sudo zypper install " + it.id;
+            case "nix": return "nix profile install nixpkgs#" + it.id;
+            case "portage": return "sudo emerge " + it.id;
+            case "xbps": return "sudo xbps-install " + it.id;
+            case "apk": return "sudo apk add " + it.id;
+            case "eopkg": return "sudo eopkg install " + it.id;
+            default: return "sudo pacman -S " + it.id;
+            }
         case "aur": return (status.aurHelper || "yay") + " -S " + it.id;
         case "flatpak": return "flatpak install flathub " + it.id;
         case "github": return "kstore --github " + it.id;

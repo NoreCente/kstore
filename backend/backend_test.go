@@ -319,3 +319,106 @@ func TestDownload404NoRetry(t *testing.T) {
 		t.Fatalf("leftover .part file exists after 404")
 	}
 }
+
+func TestDistroDetection(t *testing.T) {
+	rel := parseOSRelease(`
+# comment line
+NAME="NixOS"
+ID=nixos
+PRETTY_NAME="NixOS 25.11 (Xantusia)"
+VERSION_ID="25.11"
+`)
+	if rel["ID"] != "nixos" || rel["PRETTY_NAME"] != "NixOS 25.11 (Xantusia)" || rel["VERSION_ID"] != "25.11" {
+		t.Fatalf("unexpected parseOSRelease result: %#v", rel)
+	}
+
+	cases := []struct {
+		name      string
+		osRel     string
+		bins      map[string]bool
+		wantPM    string
+		wantFam   string
+		wantAUR   bool
+		wantDeb   bool
+		wantRPM   bool
+		wantShort string
+	}{
+		{"cachyos", "ID=cachyos\nID_LIKE=arch\nPRETTY_NAME=\"CachyOS Linux\"\n", map[string]bool{"pacman": true, "flatpak": true}, "arch", "arch", true, true, true, "Arch"},
+		{"ubuntu", "ID=ubuntu\nID_LIKE=debian\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"\n", map[string]bool{"apt-get": true}, "apt", "debian", false, true, false, "APT"},
+		{"mint", "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\nPRETTY_NAME=\"Linux Mint 22\"\n", map[string]bool{"apt-get": true}, "apt", "debian", false, true, false, "APT"},
+		{"fedora41", "ID=fedora\nPRETTY_NAME=\"Fedora Linux 41\"\n", map[string]bool{"dnf5": true}, "dnf", "fedora", false, false, true, "DNF"},
+		{"opensuse", "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\nPRETTY_NAME=\"openSUSE Tumbleweed\"\n", map[string]bool{"zypper": true}, "zypper", "suse", false, false, true, "Zypper"},
+		{"nixos", "ID=nixos\nPRETTY_NAME=\"NixOS 25.11\"\n", map[string]bool{"nix": true}, "nix", "nix", false, false, false, "Nix"},
+		{"gentoo", "ID=gentoo\nPRETTY_NAME=\"Gentoo Linux\"\n", map[string]bool{"emerge": true}, "portage", "gentoo", false, false, false, "Portage"},
+		{"void", "ID=void\nPRETTY_NAME=\"Void\"\n", map[string]bool{"xbps-install": true}, "xbps", "void", false, false, false, "XBPS"},
+		{"alpine", "ID=alpine\nPRETTY_NAME=\"Alpine Linux 3.21\"\n", map[string]bool{"apk": true}, "apk", "alpine", false, false, false, "APK"},
+		{"solus", "ID=solus\nPRETTY_NAME=\"Solus 4.6\"\n", map[string]bool{"eopkg": true}, "eopkg", "solus", false, false, false, "eopkg"},
+		{"fallback-apt", "ID=customlinux\nPRETTY_NAME=\"Custom\"\n", map[string]bool{"apt-get": true}, "apt", "debian", false, true, false, "APT"},
+		{"generic-none", "ID=unknown\nPRETTY_NAME=\"Minimal\"\n", map[string]bool{"flatpak": true}, "none", "generic", false, false, false, "Sys"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := detectDistroFrom(parseOSRelease(tc.osRel), func(b string) bool { return tc.bins[b] })
+			if d.NativePM != tc.wantPM || d.Family != tc.wantFam || d.SupportsAUR != tc.wantAUR || d.SupportsDeb != tc.wantDeb || d.SupportsRPM != tc.wantRPM || d.NativeShort != tc.wantShort {
+				t.Fatalf("got %+v, want pm=%s fam=%s aur=%v deb=%v rpm=%v short=%s", d, tc.wantPM, tc.wantFam, tc.wantAUR, tc.wantDeb, tc.wantRPM, tc.wantShort)
+			}
+			if d.UniversalMode != (tc.wantPM != "arch") {
+				t.Fatalf("UniversalMode mismatch: %+v", d)
+			}
+		})
+	}
+
+	// Ensure dnf5 is listed in AvailablePMs as "dnf"
+	fed := detectDistroFrom(parseOSRelease("ID=fedora\n"), func(b string) bool { return b == "dnf5" })
+	foundDNF := false
+	for _, p := range fed.AvailablePMs {
+		if p == "dnf" {
+			foundDNF = true
+		}
+	}
+	if !foundDNF {
+		t.Fatalf("expected dnf in AvailablePMs for dnf5-only system, got %v", fed.AvailablePMs)
+	}
+}
+
+func TestNativeCatalogAndHelpers(t *testing.T) {
+	nix := detectDistroFrom(parseOSRelease("ID=nixos\n"), func(b string) bool { return b == "nix" })
+	items := nativeCatalogItems(nix, map[string]string{"firefox": "nix"})
+	if len(items) < 20 {
+		t.Fatalf("expected >= 20 nix curated items, got %d", len(items))
+	}
+	foundFF := false
+	for _, it := range items {
+		if strFromMap(it, "id") == "firefox" {
+			foundFF = true
+			if !boolFromMap(it, "installed") {
+				t.Fatalf("expected firefox to be marked installed")
+			}
+		}
+	}
+	if !foundFF {
+		t.Fatalf("firefox not found in nix catalog")
+	}
+
+	gen := detectDistroFrom(parseOSRelease("ID=gentoo\n"), func(b string) bool { return b == "emerge" })
+	gItems := nativeCatalogItems(gen, map[string]string{"firefox": ""})
+	gFound := false
+	for _, it := range gItems {
+		if strFromMap(it, "id") == "www-client/firefox" && boolFromMap(it, "installed") {
+			gFound = true
+		}
+	}
+	if !gFound {
+		t.Fatalf("expected gentoo www-client/firefox basename fallback to mark installed")
+	}
+
+	if got := nativeCacheDir(nix); got != "" {
+		t.Fatalf("expected empty cache dir for nix, got %q", got)
+	}
+	if got := nativeCacheDir(gen); got != "/var/cache/distfiles" {
+		t.Fatalf("expected /var/cache/distfiles for gentoo, got %q", got)
+	}
+	if got := nativeInstallHint(nix, "flatpak"); got != "nix profile install nixpkgs#flatpak" {
+		t.Fatalf("unexpected nix hint: %q", got)
+	}
+}

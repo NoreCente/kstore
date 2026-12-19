@@ -46,8 +46,10 @@ func parsePacmanSize(s string) int64 {
 }
 
 func cmdCleanupInfo() map[string]any {
+	d := detectDistro()
+	nativeCache := nativeCacheDir(d)
 	var (
-		orphans      []string
+		orphans      = []string{}
 		orphansSize  int64
 		pacmanSize   int64
 		pacmanFiles  int
@@ -63,26 +65,42 @@ func cmdCleanupInfo() map[string]any {
 	wg.Add(7)
 	go func() {
 		defer wg.Done()
-		_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qdtq")
-		orphans = strings.Fields(o)
-		if len(orphans) > 0 {
-			_, qi, _ := runCmd(20*time.Second, nil, "pacman", append([]string{"-Qi"}, orphans...)...)
-			for _, p := range parsePacmanInfo(qi) {
-				orphansSize += parsePacmanSize(p["Installed Size"])
+		if d.NativePM == "arch" {
+			_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qdtq")
+			orphans = strings.Fields(o)
+			if len(orphans) > 0 {
+				_, qi, _ := runCmd(20*time.Second, nil, "pacman", append([]string{"-Qi"}, orphans...)...)
+				for _, p := range parsePacmanInfo(qi) {
+					orphansSize += parsePacmanSize(p["Installed Size"])
+				}
+			} else {
+				orphans = []string{}
 			}
-		} else {
-			orphans = []string{}
+		} else if d.NativePM == "apt" && hasBin("apt-get") {
+			_, o, _ := runCmd(20*time.Second, nil, "apt-get", "-s", "autoremove")
+			for _, ln := range strings.Split(o, "\n") {
+				if strings.HasPrefix(ln, "Remv ") {
+					f := strings.Fields(ln)
+					if len(f) >= 2 {
+						orphans = append(orphans, f[1])
+					}
+				}
+			}
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		pacmanSize, pacmanFiles = dirSize("/var/cache/pacman/pkg")
+		if nativeCache != "" {
+			pacmanSize, pacmanFiles = dirSize(nativeCache)
+		}
 	}()
 	go func() {
 		defer wg.Done()
-		y1, _ := dirSize(filepath.Join(cacheHome, "yay"))
-		y2, _ := dirSize(filepath.Join(cacheHome, "paru"))
-		yaySize = y1 + y2
+		if d.SupportsAUR {
+			y1, _ := dirSize(filepath.Join(cacheHome, "yay"))
+			y2, _ := dirSize(filepath.Join(cacheHome, "paru"))
+			yaySize = y1 + y2
+		}
 	}()
 	go func() {
 		defer wg.Done()
@@ -117,6 +135,9 @@ func cmdCleanupInfo() map[string]any {
 	wg.Wait()
 
 	return map[string]any{
+		"nativePM":         d.NativePM,
+		"nativeLabel":      d.NativeLabel,
+		"nativeCachePath":  nativeCache,
 		"orphans":          orphans,
 		"orphansSize":      orphansSize,
 		"pacmanCache":      pacmanSize,
@@ -182,8 +203,20 @@ func clearStoreCacheFiles(scope string) {
 }
 
 func cmdCleanup(what string) error {
+	d := detectDistro()
 	switch what {
 	case "orphans":
+		if d.NativePM == "apt" {
+			argv, env := elevateCmd([]string{"apt-get", "autoremove", "-y"})
+			if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
+				return fmt.Errorf("apt-get autoremove zakończył się kodem %d", rc)
+			}
+			say("Usunięto nieużywane zależności APT")
+			return nil
+		}
+		if d.NativePM != "arch" {
+			return fmt.Errorf("Usuwanie osieroconych pakietów nie jest automatyczne w %s", d.NativeLabel)
+		}
 		_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qdtq")
 		orphans := strings.Fields(o)
 		if len(orphans) == 0 {
@@ -191,9 +224,17 @@ func cmdCleanup(what string) error {
 			return nil
 		}
 		return cmdPacman(append([]string{"-Rns", "--noconfirm"}, orphans...))
+	case "native-cache":
+		return cmdNative([]string{"clean"})
 	case "pacman-cache":
+		if d.NativePM != "arch" {
+			return cmdNative([]string{"clean"})
+		}
 		return cmdPacman([]string{"-Scc", "--noconfirm"})
 	case "pacman-cache-keep":
+		if d.NativePM != "arch" {
+			return cmdNative([]string{"clean"})
+		}
 		return cmdPacman([]string{"-Sc", "--noconfirm"})
 	case "yay-cache":
 		_ = os.RemoveAll(filepath.Join(cacheHome, "yay"))

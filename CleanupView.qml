@@ -1,5 +1,5 @@
-// Porządki KStore 7.3: podgląd zajętości dysku, bezpieczne czyszczenie pacmana (-Sc / -Scc),
-// potwierdzenie operacji usuwających dane, dziennik systemd i prawdziwe stany ładowania / błędu.
+// Porządki KStore 7.4: podgląd zajętości dysku, czyszczenie pamięci podręcznej dla wielu dystrybucji
+// (pacman -Sc/-Scc, apt, dnf, zypper, xbps, apk, eopkg oraz komendy dla Nix/Portage).
 import QtQuick
 import QtQuick.Controls
 
@@ -25,32 +25,55 @@ Flickable {
         Store.runCleanup(key, label);
     }
 
-    readonly property var rows: !c ? [] : [
-        { key: "orphans", icon: "link_off", title: "Osierocone pakiety",
-          desc: c.orphans.length ? (orphansExpanded ? c.orphans.join(", ") : c.orphans.slice(0, 8).join(", ") + (c.orphans.length > 8 ? " … (kliknij, aby rozwinąć)" : "")) : "Brak niepotrzebnych zależności",
-          bytes: c.orphansSize, meta: c.orphans.length + " pakietów", root: true, active: c.orphans.length > 0, destructive: true, expandable: c.orphans.length > 8 },
-        { key: Store.cleanupKeepCache ? "pacman-cache-keep" : "pacman-cache", icon: "inventory_2", title: "Pamięć podręczna pacmana",
-          desc: (c.pacmanCacheFiles ?? 0) + " plików · " + (Store.cleanupKeepCache ? "Domyślnie: usuwa tylko nieużywane wersje (pacman -Sc)" : "Domyślnie: usuwa wszystkie pliki (pacman -Scc)"),
-          bytes: c.pacmanCache, meta: "", root: true, active: c.pacmanCache > 10e6, destructive: !Store.cleanupKeepCache, dualPacman: true },
-        { key: "yay-cache", icon: "construction", title: "Pamięć podręczna yay / paru (AUR)",
-          desc: "Źródła i zbudowane paczki AUR. Następna instalacja zbuduje je od nowa.",
-          bytes: c.yayCache, meta: "", root: false, active: c.yayCache > 10e6, destructive: false },
-        { key: "flatpak-unused", icon: "package_2", title: "Nieużywane runtime'y Flatpak",
-          desc: c.flatpakUnused.length ? c.flatpakUnused.join(", ") : "Brak nieużywanych runtime'ów",
-          bytes: -1, meta: c.flatpakUnused.length + " elementów", root: false, active: c.flatpakUnused.length > 0, destructive: false },
-        { key: "trash", icon: "delete", title: "Kosz",
-          desc: "Trwale usuwa zawartość kosza (~/.local/share/Trash)",
-          bytes: c.trash, meta: (c.trashCount ?? 0) + " elementów", root: false, active: c.trash > 4096, destructive: true },
-        { key: "downloads-cache", icon: "downloading", title: "Pobrane instalatory KStore",
-          desc: "Tymczasowe pliki .deb/.rpm/.exe/.zip w ~/.cache/kstore/downloads",
-          bytes: c.downloadsCache ?? 0, meta: "", root: false, active: (c.downloadsCache ?? 0) > 1e5, destructive: false },
-        { key: "store-cache", icon: "storefront", title: "Cała pamięć podręczna KStore",
-          desc: "Katalog aplikacji, gry, ikony i pobrane instalatory (odtworzy się przy kolejnym odświeżeniu)",
-          bytes: c.storeCache, meta: "", root: false, active: c.storeCache > 1e6, destructive: false },
-        { key: "journal", icon: "article", title: "Dziennik systemd (journald)",
-          desc: "Tylko podgląd. Aby ograniczyć do 200 MB, skopiuj polecenie i uruchom w terminalu.",
-          bytes: c.journal ?? 0, meta: "tylko odczyt", root: false, active: (c.journal ?? 0) > 250e6, readOnly: true }
-    ]
+    readonly property string pm: c?.nativePM ?? Store.distro.nativePM ?? "arch"
+    readonly property string nativeCleanCmd: pm === "nix" ? "nix-collect-garbage -d"
+        : pm === "portage" ? "sudo eclean-dist --deep" : ""
+
+    readonly property var rows: !c ? [] : []
+        .concat(pm === "arch" || pm === "apt" ? [
+            { key: "orphans", icon: "link_off", title: "Osierocone pakiety",
+              desc: c.orphans.length ? (orphansExpanded ? c.orphans.join(", ") : c.orphans.slice(0, 8).join(", ") + (c.orphans.length > 8 ? " … (kliknij, aby rozwinąć)" : "")) : "Brak niepotrzebnych zależności",
+              bytes: c.orphansSize, meta: c.orphans.length + " pakietów", root: true, active: c.orphans.length > 0, destructive: true, expandable: c.orphans.length > 8 }
+        ] : [])
+        .concat(pm === "arch" ? [
+            { key: Store.cleanupKeepCache ? "pacman-cache-keep" : "pacman-cache", icon: "inventory_2", title: "Pamięć podręczna pacmana",
+              desc: (c.pacmanCacheFiles ?? 0) + " plików · " + (Store.cleanupKeepCache ? "Domyślnie: usuwa tylko nieużywane wersje (pacman -Sc)" : "Domyślnie: usuwa wszystkie pliki (pacman -Scc)"),
+              bytes: c.pacmanCache, meta: "", root: true, active: c.pacmanCache > 10e6, destructive: !Store.cleanupKeepCache, dualPacman: true }
+        ] : pm === "nix" ? [
+            { key: "native-cache", icon: "inventory_2", title: "Nix Store (odśmiecanie generacji)",
+              desc: "W NixOS pakiety czyści się przez garbage collector. Skopiuj polecenie, aby usunąć stare generacje.",
+              bytes: -1, meta: "tylko odczyt", root: false, active: false, readOnly: true, copyCmd: "nix-collect-garbage -d" }
+        ] : pm === "portage" ? [
+            { key: "native-cache", icon: "inventory_2", title: "Dystrybucje Portage (/var/cache/distfiles)",
+              desc: "Pobrane archiwa źródeł Gentoo. Użyj eclean-dist --deep, aby bezpiecznie usunąć nieużywane.",
+              bytes: c.pacmanCache, meta: "tylko odczyt", root: false, active: c.pacmanCache > 10e6, readOnly: true, copyCmd: "sudo eclean-dist --deep" }
+        ] : pm !== "none" ? [
+            { key: "native-cache", icon: "inventory_2", title: "Pamięć podręczna " + Store.nativeShort,
+              desc: (c.nativeCachePath || "") + ((c.pacmanCacheFiles ?? 0) > 0 ? " · " + c.pacmanCacheFiles + " plików" : ""),
+              bytes: c.pacmanCache, meta: "", root: true, active: c.pacmanCache > 1e6, destructive: false }
+        ] : [])
+        .concat(Store.supportsAUR ? [
+            { key: "yay-cache", icon: "construction", title: "Pamięć podręczna yay / paru (AUR)",
+              desc: "Źródła i zbudowane paczki AUR. Następna instalacja zbuduje je od nowa.",
+              bytes: c.yayCache, meta: "", root: false, active: c.yayCache > 10e6, destructive: false }
+        ] : [])
+        .concat([
+            { key: "flatpak-unused", icon: "package_2", title: "Nieużywane runtime'y Flatpak",
+              desc: c.flatpakUnused.length ? c.flatpakUnused.join(", ") : "Brak nieużywanych runtime'ów",
+              bytes: -1, meta: c.flatpakUnused.length + " elementów", root: false, active: c.flatpakUnused.length > 0, destructive: false },
+            { key: "trash", icon: "delete", title: "Kosz",
+              desc: "Trwale usuwa zawartość kosza (~/.local/share/Trash)",
+              bytes: c.trash, meta: (c.trashCount ?? 0) + " elementów", root: false, active: c.trash > 4096, destructive: true },
+            { key: "downloads-cache", icon: "downloading", title: "Pobrane instalatory KStore",
+              desc: "Tymczasowe pliki .deb/.rpm/.exe/.zip w ~/.cache/kstore/downloads",
+              bytes: c.downloadsCache ?? 0, meta: "", root: false, active: (c.downloadsCache ?? 0) > 1e5, destructive: false },
+            { key: "store-cache", icon: "storefront", title: "Cała pamięć podręczna KStore",
+              desc: "Katalog aplikacji, gry, ikony i pobrane instalatory (odtworzy się przy kolejnym odświeżeniu)",
+              bytes: c.storeCache, meta: "", root: false, active: c.storeCache > 1e6, destructive: false },
+            { key: "journal", icon: "article", title: "Dziennik systemd (journald)",
+              desc: "Tylko podgląd. Aby ograniczyć do 200 MB, skopiuj polecenie i uruchom w terminalu.",
+              bytes: c.journal ?? 0, meta: "tylko odczyt", root: false, active: (c.journal ?? 0) > 250e6, readOnly: true, copyCmd: "sudo journalctl --vacuum-size=200M" }
+        ])
 
     Column {
         id: col
@@ -134,9 +157,9 @@ Flickable {
                     spacing: 16
                     Repeater {
                         model: !cv.c ? [] : [
-                            ["pacman", cv.c.pacmanCache, Store.colPrimary],
+                            [Store.nativeShort, cv.c.pacmanCache, Store.colPrimary],
                             ["Kosz", cv.c.trash, Store.colError],
-                            ["AUR", cv.c.yayCache, Store.mix(Store.colPrimary, "#ffffff", 0.55)],
+                            ["AUR", Store.supportsAUR ? cv.c.yayCache : 0, Store.mix(Store.colPrimary, "#ffffff", 0.55)],
                             ["Osierocone", cv.c.orphansSize, Store.c("tertiary", "#c8a2f0")],
                             ["KStore", cv.c.storeCache, Qt.alpha(Store.colOnPrimaryContainer, 0.55)]
                         ]
@@ -273,7 +296,7 @@ Flickable {
                     Btn {
                         visible: !!row.modelData.readOnly
                         kind: "outlined"; icon: "content_copy"; text: "Kopiuj komendę"
-                        onClicked: Store.copyText("sudo journalctl --vacuum-size=200M")
+                        onClicked: Store.copyText(row.modelData.copyCmd || "sudo journalctl --vacuum-size=200M")
                     }
                     Btn {
                         visible: !!row.modelData.dualPacman

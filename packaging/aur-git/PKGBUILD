@@ -1,9 +1,9 @@
 # Maintainer: RedPands2221 <RedPands2221@users.noreply.github.com>
 # Wariant VCS (z gałęzi main):   yay -S kstore-git
 pkgname=kstore-git
-pkgver=7.3.2.r0
+pkgver=7.4.0.r0
 pkgrel=1
-pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go (git)"
+pkgdesc="Wielodystrybucyjny sklep z aplikacjami (Arch/AUR, Ubuntu/APT, Fedora/DNF, openSUSE, Nix, Gentoo, Void, Alpine, Solus, Flathub, AppImage, GitHub, Wine) dla Quickshell – backend Go (git)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/RedPands2221/kstore"
 license=('MIT')

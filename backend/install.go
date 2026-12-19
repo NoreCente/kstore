@@ -1244,28 +1244,59 @@ func installFile(path, kind string, meta map[string]any) error {
 		lbl = kind
 	}
 	say("Rodzaj pliku: " + lbl)
+	d := detectDistro()
 	switch kind {
 	case "appimage":
 		if err := appimageAddLocal(abs); err != nil {
 			return err
 		}
 	case "deb":
-		if rc := runStream(ensureEnv(os.Environ()), "", "sh", filepath.Join(exeDir, "deb-install.sh"), abs); rc != 0 {
-			return fmt.Errorf("Instalacja .deb nie powiodła się")
+		if d.NativePM == "apt" {
+			say("Instaluję pakiet DEB przez APT (okno hasła KStore)…")
+			argv, env := elevateCmd([]string{"apt-get", "install", "-y", abs})
+			if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
+				return fmt.Errorf("apt-get nie zainstalował pakietu .deb")
+			}
+		} else if d.NativePM == "arch" {
+			if rc := runStream(ensureEnv(os.Environ()), "", "sh", filepath.Join(exeDir, "deb-install.sh"), abs); rc != 0 {
+				return fmt.Errorf("Instalacja .deb nie powiodła się")
+			}
+		} else {
+			return fmt.Errorf("Pakiety .deb są obsługiwane natywnie na Ubuntu/Debian oraz konwertowane na Arch Linux")
 		}
 	case "rpm":
-		pkg, err := rpmBuild(abs)
-		if err != nil {
-			return err
+		switch d.NativePM {
+		case "dnf":
+			say("Instaluję pakiet RPM przez DNF (okno hasła KStore)…")
+			argv, env := elevateCmd([]string{dnfBin(), "install", "-y", abs})
+			if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
+				return fmt.Errorf("dnf nie zainstalował pakietu .rpm")
+			}
+		case "zypper":
+			say("Instaluję pakiet RPM przez Zypper (okno hasła KStore)…")
+			argv, env := elevateCmd([]string{"zypper", "--non-interactive", "install", abs})
+			if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
+				return fmt.Errorf("zypper nie zainstalował pakietu .rpm")
+			}
+		case "arch":
+			pkg, err := rpmBuild(abs)
+			if err != nil {
+				return err
+			}
+			say("Instaluję pakiet (okno hasła KStore)…")
+			say("PROGRESS 0.8")
+			argv, env := elevateCmd([]string{"pacman", "-U", "--noconfirm", pkg})
+			if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
+				return fmt.Errorf("pacman nie zainstalował pakietu")
+			}
+			_ = os.RemoveAll(filepath.Dir(pkg))
+		default:
+			return fmt.Errorf("Pakiety .rpm są obsługiwane natywnie na Fedora/openSUSE oraz konwertowane na Arch Linux")
 		}
-		say("Instaluję pakiet (okno hasła KStore)…")
-		say("PROGRESS 0.8")
-		argv, env := elevateCmd([]string{"pacman", "-U", "--noconfirm", pkg})
-		if rc := runStream(env, "", argv[0], argv[1:]...); rc != 0 {
-			return fmt.Errorf("pacman nie zainstalował pakietu")
-		}
-		_ = os.RemoveAll(filepath.Dir(pkg))
 	case "pacman":
+		if d.NativePM != "arch" {
+			return fmt.Errorf("Pakiety .pkg.tar.zst wymagają Arch Linux (pacman)")
+		}
 		if err := lockPacmanCheck(); err != nil {
 			return err
 		}
@@ -1326,7 +1357,7 @@ func genericRemove(key string) error {
 	}
 	managed := strFromMap(e, "managed")
 	if managed == "deb" || managed == "rpm" || managed == "pacman" {
-		return fmt.Errorf("Ten program jest pakietem systemowym – usuń go z listy Arch/AUR w Bibliotece")
+		return fmt.Errorf("Ten program jest pakietem systemowym – usuń go z listy %s w Bibliotece", detectDistro().NativeLabel)
 	}
 	switch strFromMap(e, "type") {
 	case "wine":
@@ -1405,7 +1436,7 @@ func localAppImagesWithDB(db map[string]map[string]any) []map[string]any {
 }
 
 func localDebs() []map[string]any {
-	inst := pacmanInstalled()
+	inst := installedPackagesMap()
 	res := []map[string]any{}
 	reStrip := regexp.MustCompile(`(?i)[_-]\d.*$`)
 	reArch := regexp.MustCompile(`(?i)[-_.](x86_64|amd64|x64|linux)$`)
@@ -1463,7 +1494,7 @@ func localFiles() []map[string]any {
 			known[f] = true
 		}
 	}
-	inst := pacmanInstalled()
+	inst := installedPackagesMap()
 	seen := map[string]bool{}
 	type fileRow struct {
 		m     map[string]any

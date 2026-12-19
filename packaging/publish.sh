@@ -104,19 +104,28 @@ echo "== Zaktualizowano packaging/aur/PKGBUILD (sha256: $SUM) i pliki .SRCINFO"
 if [ "$PUSH_PACMAN_REPO" -eq 1 ]; then
     ARCH=$(uname -m)
     PKG="kstore-$VER-$REL-$ARCH.pkg.tar.zst"
-    echo "== Buduję pakiet $PKG i aktualizuję wydanie repo"
+    UTAR="kstore-$VER-linux-$ARCH.tar.gz"
+    echo "== Buduję pakiet $PKG i uniwersalne archiwum $UTAR"
     rm -f ./*.pkg.tar.*
     makepkg -fc --noconfirm
     R=$(mktemp -d)
     trap 'rm -f "$TMP_TAR"; rm -rf "$R"' EXIT
     cp "$PKG" "$R/"
-    ( cd "$R" && sha256sum "$PKG" > "$PKG.sha256" && repo-add -q kstore.db.tar.gz "$PKG" && cp -L kstore.db a && mv a kstore.db && cp -L kstore.files a && mv a kstore.files )
+    mkdir -p "$R/tarstage"
+    bsdtar -xf "$R/$PKG" -C "$R/tarstage" \
+        usr/share/kstore \
+        usr/share/applications/kstore.desktop \
+        usr/share/icons/hicolor/scalable/apps/kstore.svg \
+        usr/share/doc/kstore/README.md \
+        usr/share/licenses/kstore/LICENSE
+    tar -C "$R/tarstage/usr" -czf "$R/$UTAR" share
+    ( cd "$R" && sha256sum "$PKG" > "$PKG.sha256" && sha256sum "$UTAR" > "$UTAR.sha256" && repo-add -q kstore.db.tar.gz "$PKG" && cp -L kstore.db a && mv a kstore.db && cp -L kstore.files a && mv a kstore.files )
     if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
         gh release create "$TAG" --repo "$REPO" --latest --title "KStore $VER" \
-            --notes "Instalacja jednym poleceniem: \`curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh\`" \
-            "$R/$PKG" "$R/$PKG.sha256"
+            --notes "Instalacja na dowolnej dystrybucji (Arch, Ubuntu/Debian, Fedora, openSUSE, Nix, Gentoo, Void, Alpine, Solus): \`curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh\`" \
+            "$R/$PKG" "$R/$PKG.sha256" "$R/$UTAR" "$R/$UTAR.sha256"
     else
-        gh release upload "$TAG" --repo "$REPO" --clobber "$R/$PKG" "$R/$PKG.sha256"
+        gh release upload "$TAG" --repo "$REPO" --clobber "$R/$PKG" "$R/$PKG.sha256" "$R/$UTAR" "$R/$UTAR.sha256"
     fi
     if ! gh release view repo --repo "$REPO" >/dev/null 2>&1; then
         gh release create repo --repo "$REPO" --latest=false --title "Repozytorium pacmana [kstore]" \

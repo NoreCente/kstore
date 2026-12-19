@@ -14,7 +14,7 @@ Flickable {
         if (Store.apps.length === 0) return;
         shelves = [
             { key: "popular", title: "Popularne", icon: "local_fire_department", cat: "", src: "" },
-            { key: "arch", title: "Popularne w Arch Linux", icon: "inventory_2", cat: "", src: "arch" },
+            { key: "arch", title: "Popularne w " + Store.nativeLabel, icon: "inventory_2", cat: "", src: "arch" },
             { key: "games", title: "Gry", icon: "sports_esports", cat: "games", src: "" },
             { key: "graphics", title: "Grafika i zdjęcia", icon: "brush", cat: "graphics", src: "" },
             { key: "multimedia", title: "Muzyka i wideo", icon: "movie", cat: "multimedia", src: "" },
@@ -25,7 +25,7 @@ Flickable {
             { key: "aur", title: "Popularne w AUR", icon: "construction", cat: "", src: "aur" },
             { key: "github", title: "Projekty z GitHuba", icon: "code_blocks", cat: "", src: "github" },
             { key: "appimage", title: "Pliki AppImage", icon: "rocket_launch", cat: "", src: "appimage" }
-        ].filter(sh => Store.homeShelves[sh.key] !== false)
+        ].filter(sh => Store.homeShelves[sh.key] !== false && (sh.key !== "aur" || Store.supportsAUR))
          .map(sh => Object.assign(sh, { items: Store.shelf(sh.cat, 18, sh.src) }));
     }
     Connections {

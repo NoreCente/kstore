@@ -87,13 +87,20 @@ func cmdTheme(mode, color string) (map[string]any, error) {
 }
 
 func cmdBackupExport(path string, withSettings bool) (map[string]any, error) {
-	foreign := pacmanForeign()
-	_, o, _ := runCmd(25*time.Second, nil, "pacman", "-Qqe")
+	d := detectDistro()
 	var archPkgs, aurPkgs []string
-	for _, p := range strings.Fields(o) {
-		if foreign[p] {
-			aurPkgs = append(aurPkgs, p)
-		} else {
+	if d.NativePM == "arch" {
+		foreign := pacmanForeign()
+		_, o, _ := runCmd(25*time.Second, nil, "pacman", "-Qqe")
+		for _, p := range strings.Fields(o) {
+			if foreign[p] {
+				aurPkgs = append(aurPkgs, p)
+			} else {
+				archPkgs = append(archPkgs, p)
+			}
+		}
+	} else {
+		for p := range nativeInstalledMap(d.NativePM) {
 			archPkgs = append(archPkgs, p)
 		}
 	}
@@ -112,13 +119,14 @@ func cmdBackupExport(path string, withSettings bool) (map[string]any, error) {
 	}
 	sort.Strings(localPkgs)
 	data := map[string]any{
-		"app":     "KStore",
-		"version": kstoreVersion,
-		"created": time.Now().Format("2006-01-02 15:04:05"),
-		"arch":    archPkgs,
-		"aur":     aurPkgs,
-		"flatpak": fpPkgs,
-		"local":   localPkgs,
+		"app":      "KStore",
+		"version":  kstoreVersion,
+		"nativePM": d.NativePM,
+		"created":  time.Now().Format("2006-01-02 15:04:05"),
+		"arch":     archPkgs,
+		"aur":      aurPkgs,
+		"flatpak":  fpPkgs,
+		"local":    localPkgs,
 	}
 	if withSettings {
 		data["settings"] = settingsLoad()
@@ -191,17 +199,20 @@ func cmdBackupImport(path string) (map[string]any, error) {
 	if err := json.Unmarshal(b, &data); err != nil {
 		return nil, err
 	}
-	instP := pacmanInstalled()
+	d := detectDistro()
+	instP := installedPackagesMap()
 	instF := flatpakInstalled()
 	missing := []map[string]any{}
 	for _, p := range data.Arch {
 		if instP[p] == "" {
-			missing = append(missing, newItem("arch", p, p, "Z kopii zapasowej (Arch)", "", "", p, false))
+			missing = append(missing, newItem("arch", p, p, "Z kopii zapasowej ("+d.NativeShort+")", "", "", p, false))
 		}
 	}
-	for _, p := range data.AUR {
-		if instP[p] == "" {
-			missing = append(missing, newItem("aur", p, p, "Z kopii zapasowej (AUR)", "", "", p, false))
+	if d.SupportsAUR {
+		for _, p := range data.AUR {
+			if instP[p] == "" {
+				missing = append(missing, newItem("aur", p, p, "Z kopii zapasowej (AUR)", "", "", p, false))
+			}
 		}
 	}
 	for _, p := range data.Flatpak {
@@ -255,13 +266,21 @@ func cmdSelfCheck(current, repo string) map[string]any {
 		latest = current
 	}
 	pkgURL, pkgName, shaURL := "", "", ""
+	tarURL, tarName, tarShaURL := "", "", ""
 	suffix := fmt.Sprintf("-%s.pkg.tar.zst", arch)
 	shaSuffix := suffix + ".sha256"
+	tarSuffix := fmt.Sprintf("-linux-%s.tar.gz", arch)
+	tarShaSuffix := tarSuffix + ".sha256"
 	for _, a := range data.Assets {
-		if strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, suffix) {
+		switch {
+		case strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, suffix):
 			pkgURL, pkgName = a.BrowserDownloadURL, a.Name
-		} else if strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, shaSuffix) {
+		case strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, shaSuffix):
 			shaURL = a.BrowserDownloadURL
+		case strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, tarSuffix):
+			tarURL, tarName = a.BrowserDownloadURL, a.Name
+		case strings.HasPrefix(a.Name, "kstore-") && strings.HasSuffix(a.Name, tarShaSuffix):
+			tarShaURL = a.BrowserDownloadURL
 		}
 	}
 	notes := strings.TrimSpace(data.Body)
@@ -280,11 +299,27 @@ func cmdSelfCheck(current, repo string) map[string]any {
 		"ok": true, "current": current, "latest": latest, "tag": tag,
 		"hasUpdate": versionNewer(latest, current), "notes": notes,
 		"publishedAt": pub, "htmlUrl": htmlURL, "pkgUrl": pkgURL,
-		"pkgName": pkgName, "shaUrl": shaURL, "arch": arch, "repo": repo,
+		"pkgName": pkgName, "shaUrl": shaURL,
+		"tarUrl": tarURL, "tarName": tarName, "tarShaUrl": tarShaURL,
+		"arch": arch, "repo": repo,
 	}
 }
 
 func cmdSelfUpdate() error {
+	d := detectDistro()
+	if d.NativePM != "arch" {
+		say("Sprawdzam najnowsze wydanie KStore…")
+		info := cmdSelfCheck(kstoreVersion, selfRepo)
+		if !boolFromMap(info, "ok") {
+			return fmt.Errorf("Nie udało się sprawdzić aktualizacji: %s", strFromMap(info, "error"))
+		}
+		if !boolFromMap(info, "hasUpdate") {
+			say("PROGRESS 1")
+			say(fmt.Sprintf("Masz już najnowszą wersję KStore (%s)", strFromMap(info, "current")))
+			return nil
+		}
+		return fmt.Errorf("Na %s zaktualizuj KStore poleceniem: curl -fsSL https://raw.githubusercontent.com/%s/main/install.sh | sh", d.PrettyName, selfRepo)
+	}
 	if err := lockPacmanCheck(); err != nil {
 		return err
 	}
@@ -662,27 +697,58 @@ func toolVersion(bin string, args ...string) string {
 }
 
 func cmdDiagnostics() map[string]any {
+	d := detectDistro()
 	st := cmdStatus()
+	pmTool := map[string]any{"name": d.NativeLabel, "ok": d.NativePM != "none", "version": ""}
+	switch d.NativePM {
+	case "arch":
+		pmTool["version"] = toolVersion("pacman", "--version")
+	case "apt":
+		pmTool["version"] = toolVersion("apt-get", "--version")
+	case "dnf":
+		pmTool["version"] = toolVersion(dnfBin(), "--version")
+	case "zypper":
+		pmTool["version"] = toolVersion("zypper", "--version")
+	case "nix":
+		if hasBin("nix") {
+			pmTool["version"] = toolVersion("nix", "--version")
+		} else {
+			pmTool["version"] = toolVersion("nix-env", "--version")
+		}
+	case "portage":
+		pmTool["version"] = toolVersion("emerge", "--version")
+	case "xbps":
+		pmTool["version"] = toolVersion("xbps-query", "--version")
+	case "apk":
+		pmTool["version"] = toolVersion("apk", "--version")
+	case "eopkg":
+		pmTool["version"] = toolVersion("eopkg", "--version")
+	}
 	tools := []map[string]any{
 		{"name": "Quickshell", "ok": boolFromMap(st, "hasQuickshell"), "version": toolVersion("qs", "--version")},
-		{"name": "pacman", "ok": hasBin("pacman"), "version": toolVersion("pacman", "--version")},
-		{"name": "AUR helper", "ok": boolFromMap(st, "yay"), "version": strFromMap(st, "aurHelper")},
-		{"name": "Flatpak", "ok": boolFromMap(st, "flatpak"), "version": toolVersion("flatpak", "--version")},
-		{"name": "Wine", "ok": boolFromMap(st, "wine"), "version": toolVersion("wine", "--version")},
-		{"name": "sudo + askpass.sh", "ok": boolFromMap(st, "hasSudo") && boolFromMap(st, "hasAskpass"), "version": filepath.Join(exeDir, "askpass.sh")},
-		{"name": "matugen", "ok": boolFromMap(st, "hasMatugen"), "version": toolVersion("matugen", "--version")},
-		{"name": "djxl (ikony Arch)", "ok": boolFromMap(st, "hasDjxl"), "version": toolVersion("djxl", "--version")},
-		{"name": "gio (Kosz/uruchamianie)", "ok": boolFromMap(st, "hasGio"), "version": toolVersion("gio", "version")},
-		{"name": "zenity / kdialog", "ok": boolFromMap(st, "hasZenity") || boolFromMap(st, "hasKdialog"), "version": ""},
-		{"name": "wl-copy", "ok": boolFromMap(st, "hasWlCopy"), "version": ""},
-		{"name": "fuse2", "ok": boolFromMap(st, "fuse2"), "version": ""},
+		pmTool,
 	}
+	if d.SupportsAUR {
+		tools = append(tools, map[string]any{"name": "AUR helper", "ok": boolFromMap(st, "yay"), "version": strFromMap(st, "aurHelper")})
+	}
+	tools = append(tools,
+		map[string]any{"name": "Flatpak", "ok": boolFromMap(st, "flatpak"), "version": toolVersion("flatpak", "--version")},
+		map[string]any{"name": "Wine", "ok": boolFromMap(st, "wine"), "version": toolVersion("wine", "--version")},
+		map[string]any{"name": "sudo + askpass.sh", "ok": boolFromMap(st, "hasSudo") && boolFromMap(st, "hasAskpass"), "version": filepath.Join(exeDir, "askpass.sh")},
+		map[string]any{"name": "matugen", "ok": boolFromMap(st, "hasMatugen"), "version": toolVersion("matugen", "--version")},
+		map[string]any{"name": "djxl (ikony Arch)", "ok": boolFromMap(st, "hasDjxl"), "version": toolVersion("djxl", "--version")},
+		map[string]any{"name": "gio (Kosz/uruchamianie)", "ok": boolFromMap(st, "hasGio"), "version": toolVersion("gio", "version")},
+		map[string]any{"name": "zenity / kdialog", "ok": boolFromMap(st, "hasZenity") || boolFromMap(st, "hasKdialog"), "version": ""},
+		map[string]any{"name": "wl-copy", "ok": boolFromMap(st, "hasWlCopy"), "version": ""},
+		map[string]any{"name": "fuse2", "ok": boolFromMap(st, "fuse2"), "version": ""},
+	)
 	return map[string]any{
 		"version":    kstoreVersion,
 		"backend":    "go",
 		"goVersion":  runtime.Version(),
 		"arch":       runtime.GOARCH,
 		"os":         runtime.GOOS,
+		"distro":     d,
 		"exeDir":     exeDir,
 		"cacheDir":   cacheDir,
 		"settings":   settingsPath,

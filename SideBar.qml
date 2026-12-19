@@ -20,10 +20,10 @@ Rectangle {
         { title: "Źródła", items: [
             ["src", "", "apps", "Wszystkie", cntVal(Store.sourceCounts[""])],
             ["src", "flatpak", "package_2", "Flathub", cntVal(Store.sourceCounts.flatpak)],
-            ["src", "arch", "inventory_2", "Arch Linux", cntVal(Store.sourceCounts.arch)],
+            ["src", "arch", "inventory_2", Store.nativeLabel, cntVal(Store.sourceCounts.arch)],
             ["src", "appimage", "rocket_launch", "AppImage", cntVal(Store.sourceCounts.appimage)],
-            ["src", "github", "code_blocks", "GitHub", cntVal(Store.sourceCounts.github)],
-            ["src", "aur", "construction", "AUR", cntVal(Store.sourceCounts.aur)]] },
+            ["src", "github", "code_blocks", "GitHub", cntVal(Store.sourceCounts.github)]
+        ].concat(Store.supportsAUR ? [["src", "aur", "construction", "AUR", cntVal(Store.sourceCounts.aur)]] : []) },
         { title: "Kategorie", items: Store.categories.slice(1).map(c => ["cat", c[0], c[2], c[1], cntVal(Store.catCounts[c[0]])]) },
         { title: "Biblioteka", items: [
             ["page", "collections", "inventory_2", "Zestawy", cntVal(Store.collections.length || undefined)],

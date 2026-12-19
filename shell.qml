@@ -1,4 +1,4 @@
-// KStore 7.3 – sklep z aplikacjami dla Arch / CachyOS + Quickshell (100% backend Go).
+// KStore 7.4 – wielodystrybucyjny sklep z aplikacjami + Quickshell (100% backend Go).
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -293,11 +293,11 @@ ShellRoot {
                                     items: instCol.filt(Store.localDebs); collapsedRows: 1
                                 }
                                 Repeater {
-                                    model: ["flatpak", "appimage", "github", "wine", "portable", "aur", "arch"]
+                                    model: Store.supportsAUR ? ["flatpak", "appimage", "github", "wine", "portable", "aur", "arch"] : ["flatpak", "appimage", "github", "wine", "portable", "arch"]
                                     AppSection {
                                         required property string modelData
                                         visible: (Store.sources[modelData] ?? true) && (instCol.q === "" || items.length > 0)
-                                        title: modelData === "arch" ? "Arch Linux (aplikacje i pakiety jawne)" : Store.sourceInfo[modelData].label
+                                        title: modelData === "arch" ? (Store.nativeLabel + (Store.isArch ? " (aplikacje i pakiety jawne)" : "")) : Store.sourceInfo[modelData].label
                                         icon: Store.sourceInfo[modelData].icon; source: modelData
                                         items: instCol.filt(Store.installed.filter(x => x.source === modelData))
                                         loading: Store.installedLoading; emptyText: instCol.q === "" ? "Nic tu nie ma" : ""
@@ -382,7 +382,9 @@ ShellRoot {
                                 SText {
                                     visible: (Store.updates.arch ?? []).length > 0
                                     width: parent.width
-                                    text: "Pakiety Arch aktualizuje się razem (pacman -Syu). Operacja działa w tle z oknem hasła KStore."
+                                    text: Store.isArch
+                                        ? "Pakiety Arch aktualizuje się razem (pacman -Syu). Operacja działa w tle z oknem hasła KStore."
+                                        : ("Pakiety " + Store.nativeLabel + " aktualizuje się razem. Operacja działa w tle" + (Store.distro.nativePM === "nix" ? "." : " z oknem hasła KStore."))
                                     color: Store.colSubtext; font.pixelSize: Store.sp(12); wrapMode: Text.WordWrap
                                 }
                             }
@@ -413,12 +415,10 @@ ShellRoot {
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                     spacing: 12
                     Repeater {
-                        model: [
-                            ["Arch", true],
-                            [Store.status.aurHelper ? Store.status.aurHelper : "AUR", Store.status.yay ?? false],
-                            ["Flatpak", Store.status.flatpak ?? false],
-                            ["Wine", Store.status.wine ?? false]
-                        ]
+                        model: (Store.supportsAUR
+                            ? [[Store.nativeShort, Store.distro.nativePM !== "none"], [Store.status.aurHelper ? Store.status.aurHelper : "AUR", Store.status.yay ?? false]]
+                            : [[Store.nativeShort, Store.distro.nativePM !== "none"]])
+                            .concat([["Flatpak", Store.status.flatpak ?? false], ["Wine", Store.status.wine ?? false]])
                         Row {
                             required property var modelData
                             spacing: 5

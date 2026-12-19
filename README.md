@@ -1,26 +1,52 @@
-# KStore (dla Quickshell) — Arch Linux / CachyOS
+# KStore (dla Quickshell) — wielodystrybucyjny sklep z aplikacjami
 
-Sklep z aplikacjami dla Arch Linux / CachyOS + Quickshell: repozytoria Arch, AUR (`yay` lub `paru`),
-Flathub, AppImageHub, GitHub, **zestawy startowe (kolekcje)**, pliki `.deb`/`.rpm`/`.pkg.tar.*`/`.flatpak`,
-archiwa oraz programy Windows `.exe`/`.msi` przez Wine. Kolory z tapety (Material You), równoległe pobieranie
-przez backend Go (`kstore-backend`).
+Sklep z aplikacjami dla Linuksa + Quickshell (100% statyczny backend w Go, zero zależności Python):
+**Arch / CachyOS (+ AUR: `yay`/`paru`)**, **Ubuntu / Debian / Mint / Pop!_OS (`apt`/`dpkg`)**,
+**Fedora / Nobara / Bazzite / RHEL (`dnf`/`dnf5`/`rpm`)**, **openSUSE (`zypper`)**, **NixOS / Nix (`nixpkgs` + `flake.nix`)**,
+**Gentoo (`portage` + ebuild)**, **Void (`xbps`)**, **Alpine (`apk`)**, **Solus (`eopkg`)**,
+plus **Flathub**, **AppImageHub**, **GitHub Releases**, pliki `.deb`/`.rpm`/`.pkg.tar.*`/`.flatpak`,
+archiwa oraz programy Windows `.exe`/`.msi` przez Wine.
 
 Nazwa pakietu i polecenia: **`kstore`** (dane w `~/.config/kstore`, `~/.cache/kstore`, `~/Applications/.kstore.json`,
 `~/.local/share/kstore/wine` — automatyczna jednorazowa migracja ze starszych wersji).
 
-## Szybka instalacja przez `curl` (bez konta AUR)
+## Szybka instalacja przez `curl` (dowolna dystrybucja)
 
-Gotowy pakiet z najnowszego wydania GitHub (z weryfikacją `sha256sum`):
+Automatycznie wykrywa system i instaluje pakiet Arch (`.pkg.tar.zst`) lub uniwersalne archiwum z weryfikacją `sha256sum`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh
 ```
 
-Budowanie lokalnie ze źródeł (`git` + `makepkg`):
+Opcje:
+- `--user` — instalacja do `~/.local/share/kstore` bez uprawnień roota (poza Arch)
+- `--source` — kompilacja backendu Go ze źródeł (`git` + `go` lub `makepkg -si`)
+- `--repo` — dodaje repozytorium `[kstore]` na Arch/CachyOS (`yay kstore`, `sudo pacman -Syu`)
+
+### NixOS / Nix (Flakes)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/RedPands2221/kstore/main/install.sh | sh -s -- --source
+nix run github:RedPands2221/kstore
+# lub na stałe:
+nix profile install github:RedPands2221/kstore
 ```
+
+### Gentoo (Portage)
+
+Skopiuj `packaging/gentoo/kstore-7.4.0.ebuild` do lokalnego repozytorium/overlay i uruchom `emerge kstore`.
+
+### Ubuntu / Debian / Linux Mint / Pop!_OS
+
+```sh
+git clone https://github.com/RedPands2221/kstore.git
+cd kstore
+./packaging/debian/build-deb.sh
+sudo apt install ./packaging/debian/kstore_7.4.0_*.deb
+```
+
+### Fedora / openSUSE / RHEL
+
+Gotowy plik spec RPM: `packaging/fedora/kstore.spec` (oraz uniwersalny `install.sh`).
 
 ## Instalacja i aktualizacje przez `yay kstore` / `pacman` (bez konta AUR)
 
@@ -52,6 +78,13 @@ makepkg -si
 ```sh
 kstore
 ```
+
+## Nowości w 7.4.0
+
+- **Wsparcie dla wielu dystrybucji Linuksa (`backend/distro.go`)**: automatyczne wykrywanie systemu z `/etc/os-release` i dostępnego menedżera pakietów — **Arch/CachyOS (+ AUR)**, **Ubuntu/Debian/Mint/Pop!_OS (`apt`/`dpkg`)**, **Fedora/Nobara/Bazzite/RHEL (`dnf`/`dnf5`/`rpm`)**, **openSUSE (`zypper`)**, **NixOS/Nix (`nix` / `nix-env`)**, **Gentoo (`portage` / `eix` / `emerge`)**, **Void (`xbps`)**, **Alpine (`apk`)**, **Solus (`eopkg`)** oraz tryb uniwersalny (Flathub + AppImageHub + GitHub + Wine).
+- **Adaptacyjny interfejs QML**: nazwy źródeł, filtry, pasek boczny, półki na stronie głównej, polecenia instalacji, widok Porządki, kopia zapasowa i diagnostyka dynamicznie dopasowują się do wykrytej dystrybucji i ukrywają AUR poza Arch Linux.
+- **Natywna instalacja `.deb` (APT) i `.rpm` (DNF/Zypper)** w `installFile` bez konwersji oraz bezpieczne uruchamianie aplikacji z innych dystrybucji (`dpkg -L`, `rpm -ql`, profile Nix).
+- **Nowe pliki pakietowania**: `flake.nix` (NixOS/Nix), `packaging/gentoo/kstore-7.4.0.ebuild`, `packaging/fedora/kstore.spec`, `packaging/debian/build-deb.sh` oraz uniwersalne archiwum `kstore-<ver>-linux-<arch>.tar.gz` w wydaniach GitHub i wielodystrybucyjny `install.sh` (z trybem `--user`).
 
 ## Nowości w 7.3.2
 

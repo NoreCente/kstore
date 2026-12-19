@@ -18,6 +18,7 @@ import (
 var reUpdateLine = regexp.MustCompile(`^(\S+) (\S+) -> (\S+)`)
 
 func cmdStatus() map[string]any {
+	d := detectDistro()
 	var (
 		hasFlatpak  bool
 		hasFlathub  bool
@@ -53,13 +54,17 @@ func cmdStatus() map[string]any {
 	}()
 	go func() {
 		defer wg.Done()
-		if b, err := os.ReadFile("/etc/pacman.conf"); err == nil {
-			repoCfg = strings.Contains(string(b), "\n[kstore]") || strings.HasPrefix(string(b), "[kstore]")
+		if d.NativePM == "arch" {
+			if b, err := os.ReadFile("/etc/pacman.conf"); err == nil {
+				repoCfg = strings.Contains(string(b), "\n[kstore]") || strings.HasPrefix(string(b), "[kstore]")
+			}
 		}
 	}()
-	helperPath = aurHelper()
+	if d.SupportsAUR {
+		helperPath = aurHelper()
+	}
 	hasWine = hasBin("wine")
-	hasFuse2 = exists("/usr/lib/libfuse.so.2")
+	hasFuse2 = exists("/usr/lib/libfuse.so.2") || exists("/usr/lib64/libfuse.so.2") || exists("/lib/x86_64-linux-gnu/libfuse.so.2")
 	hasSudo = hasBin("sudo")
 	askpass := filepath.Join(exeDir, "askpass.sh")
 	if st, err := os.Stat(askpass); err == nil && st.Mode()&0o111 != 0 {
@@ -72,7 +77,9 @@ func cmdStatus() map[string]any {
 	hasKdialog = hasBin("kdialog")
 	hasWlCopy = hasBin("wl-copy")
 	hasQs = hasBin("qs") || hasBin("quickshell")
-	pacmanLock = exists("/var/lib/pacman/db.lck")
+	if d.NativePM == "arch" {
+		pacmanLock = exists("/var/lib/pacman/db.lck")
+	}
 	wg.Wait()
 
 	aurName := ""
@@ -80,6 +87,7 @@ func cmdStatus() map[string]any {
 		aurName = filepath.Base(helperPath)
 	}
 	return map[string]any{
+		"distro":         d,
 		"flatpak":        hasFlatpak,
 		"flathub":        hasFlathub,
 		"yay":            helperPath != "",
@@ -118,11 +126,14 @@ func desktopAppOwners() map[string]bool {
 }
 
 func cmdInstalled() map[string]any {
+	d := detectDistro()
 	var (
 		foreign  map[string]bool
 		explicit map[string]bool
 		deskApps map[string]bool
 		qiOut    string
+		natItems []map[string]any
+		natDeps  []map[string]any
 		fpInst   map[string]flatpakEntry
 		db       map[string]map[string]any
 		locAI    []map[string]any
@@ -130,52 +141,66 @@ func cmdInstalled() map[string]any {
 		locF     []map[string]any
 	)
 	var wg sync.WaitGroup
-	wg.Add(8)
-	go func() { defer wg.Done(); foreign = pacmanForeign() }()
-	go func() {
-		defer wg.Done()
-		explicit = map[string]bool{}
-		_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qeq")
-		for _, p := range strings.Fields(o) {
-			explicit[p] = true
-		}
-	}()
-	go func() { defer wg.Done(); deskApps = desktopAppOwners() }()
-	go func() { defer wg.Done(); _, qiOut, _ = runCmd(40*time.Second, nil, "pacman", "-Qi") }()
-	go func() { defer wg.Done(); fpInst = flatpakInstalled() }()
-	go func() { defer wg.Done(); db = dbLoad() }()
-	go func() { defer wg.Done(); locDebs = localDebs() }()
-	go func() { defer wg.Done(); locF = localFiles() }()
+	if d.NativePM == "arch" {
+		wg.Add(8)
+		go func() { defer wg.Done(); foreign = pacmanForeign() }()
+		go func() {
+			defer wg.Done()
+			explicit = map[string]bool{}
+			_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qeq")
+			for _, p := range strings.Fields(o) {
+				explicit[p] = true
+			}
+		}()
+		go func() { defer wg.Done(); deskApps = desktopAppOwners() }()
+		go func() { defer wg.Done(); _, qiOut, _ = runCmd(40*time.Second, nil, "pacman", "-Qi") }()
+		go func() { defer wg.Done(); fpInst = flatpakInstalled() }()
+		go func() { defer wg.Done(); db = dbLoad() }()
+		go func() { defer wg.Done(); locDebs = localDebs() }()
+		go func() { defer wg.Done(); locF = localFiles() }()
+	} else {
+		wg.Add(5)
+		go func() { defer wg.Done(); natItems, natDeps = nativeInstalledItems(d) }()
+		go func() { defer wg.Done(); fpInst = flatpakInstalled() }()
+		go func() { defer wg.Done(); db = dbLoad() }()
+		go func() { defer wg.Done(); locDebs = localDebs() }()
+		go func() { defer wg.Done(); locF = localFiles() }()
+	}
 	wg.Wait()
 
 	locAI = localAppImagesWithDB(db)
 
 	res := make([]map[string]any, 0, 420)
 	deps := make([]map[string]any, 0, 800)
-	for _, p := range parsePacmanInfo(qiOut) {
-		n := p["Name"]
-		if n == "" {
-			continue
-		}
-		src := "arch"
-		if foreign[n] {
-			src = "aur"
-		}
-		isExp := explicit[n]
-		isDesk := deskApps[n]
-		it := newItem(src, n, n, p["Description"], p["Version"], "", n, true)
-		it["size"] = p["Installed Size"]
-		it["explicit"] = isExp
-		it["desktopApp"] = isDesk
-		if isExp || isDesk {
-			if !isExp {
-				it["asDep"] = true
+	if d.NativePM == "arch" {
+		for _, p := range parsePacmanInfo(qiOut) {
+			n := p["Name"]
+			if n == "" {
+				continue
 			}
-			res = append(res, it)
-		} else {
-			it["asDep"] = true
-			deps = append(deps, it)
+			src := "arch"
+			if foreign[n] {
+				src = "aur"
+			}
+			isExp := explicit[n]
+			isDesk := deskApps[n]
+			it := newItem(src, n, n, p["Description"], p["Version"], "", n, true)
+			it["size"] = p["Installed Size"]
+			it["explicit"] = isExp
+			it["desktopApp"] = isDesk
+			if isExp || isDesk {
+				if !isExp {
+					it["asDep"] = true
+				}
+				res = append(res, it)
+			} else {
+				it["asDep"] = true
+				deps = append(deps, it)
+			}
 		}
+	} else {
+		res = append(res, natItems...)
+		deps = append(deps, natDeps...)
 	}
 	for appID, f := range fpInst {
 		it := newItem("flatpak", appID, f.Name, "", f.Version, "", appID, true)
@@ -386,11 +411,19 @@ func appImageUpdates(gh bool) []map[string]any {
 }
 
 func cmdUpdates(source string, _ bool) map[string]any {
+	d := detectDistro()
 	switch source {
 	case "arch":
+		if d.NativePM != "arch" {
+			items, errStr := nativeUpdates(d)
+			return map[string]any{"items": items, "error": errStr, "updatedAt": time.Now().Unix()}
+		}
 		items, errStr := archUpdates()
 		return map[string]any{"items": items, "error": errStr, "updatedAt": time.Now().Unix()}
 	case "aur":
+		if !d.SupportsAUR {
+			return map[string]any{"items": []map[string]any{}, "error": "", "updatedAt": time.Now().Unix()}
+		}
 		items, err := aurUpdates()
 		errStr := ""
 		if err != nil {
@@ -416,7 +449,11 @@ func cmdUpdates(source string, _ bool) map[string]any {
 }
 
 func cmdUpdatesAll(force bool) map[string]any {
-	sources := []string{"arch", "aur", "flatpak", "appimage", "github"}
+	d := detectDistro()
+	sources := []string{"arch", "flatpak", "appimage", "github"}
+	if d.SupportsAUR {
+		sources = []string{"arch", "aur", "flatpak", "appimage", "github"}
+	}
 	out := map[string]any{}
 	errs := map[string]string{}
 	var mu sync.Mutex
@@ -452,6 +489,9 @@ func cmdDetails(source, id string) map[string]any {
 	}
 	switch source {
 	case "arch", "aur":
+		if dist := detectDistro(); source == "arch" && dist.NativePM != "arch" {
+			return nativeDetails(dist, id)
+		}
 		code, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qi", id)
 		local := code == 0
 		if source == "arch" || local {
@@ -743,6 +783,9 @@ func cmdLaunch(source, id string) map[string]any {
 		}
 		return map[string]any{"ok": false, "error": "Brak pliku"}
 	}
+	if dist := detectDistro(); dist.NativePM != "arch" {
+		return nativeLaunch(dist, id)
+	}
 	_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qlq", id)
 	reDesk := regexp.MustCompile(`^/usr/share/applications/[^/]+\.desktop$`)
 	var firstBin string
@@ -776,6 +819,10 @@ func cmdLaunchable(source, id string) bool {
 	case "flatpak", "appimage", "github", "wine", "portable":
 		return true
 	}
+	if dist := detectDistro(); dist.NativePM != "arch" {
+		desk, bin := nativeFindDesktopOrBin(dist, id)
+		return desk != "" || bin != ""
+	}
 	_, o, _ := runCmd(15*time.Second, nil, "pacman", "-Qlq", id)
 	reDesk := regexp.MustCompile(`^/usr/share/applications/[^/]+\.desktop$`)
 	for _, l := range strings.Split(o, "\n") {
@@ -794,7 +841,7 @@ func cmdFlatpakInstall(id string) error {
 		fp = "/usr/bin/flatpak"
 	}
 	if fp == "" {
-		return fmt.Errorf("Flatpak nie jest zainstalowany (zainstaluj: sudo pacman -S flatpak)")
+		return fmt.Errorf("Flatpak nie jest zainstalowany (zainstaluj: %s)", nativeInstallHint(detectDistro(), "flatpak"))
 	}
 	_, _, _ = runCmd(30*time.Second, ensureEnv(os.Environ()), fp, "remote-add", "--user", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo")
 	rc := runStream(ensureEnv(os.Environ()), "", fp, "install", "--user", "-y", "flathub", id)

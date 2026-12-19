@@ -367,7 +367,7 @@ Item {
             }
             SText {
                 width: sCol.width
-                text: "Enter – szukaj wszędzie (Arch, AUR, Flathub, AppImage, GitHub)"
+                text: "Enter – szukaj wszędzie (" + Store.nativeShort + (Store.supportsAUR ? ", AUR" : "") + ", Flathub, AppImage, GitHub)"
                 color: Store.colSubtext
                 font.pixelSize: Store.sp(11)
                 leftPadding: 10; topPadding: 6; bottomPadding: 4
