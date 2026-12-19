@@ -53,6 +53,14 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.1.1
+
+- **Nowe natywne okno hasła administratora ([askpass.qml](askpass.qml) + [askpass.sh](askpass.sh))**:
+  zastępuje systemowe okno `zenity --password` szklanym dialogiem Quickshell dopasowanym do motywu KStore
+  (kolory z tapety lub presetu, tryb jasny/ciemny, ikona kłódki z poświatą, podgląd hasła, animacja potrząsania
+  przy pustym polu, obsługa ponawiania po błędnym haśle, `Enter`/`Esc`, bezpieczny plik `0600` w tmpfs `$XDG_RUNTIME_DIR`).
+  Zachowano fallback na `zenity`/`kdialog` poza Waylandem lub bez `quickshell`.
+
 ## Nowości w 7.1.0
 
 - **BeamMP i menedżery modów** (nowy zestaw `BeamMP, Mody i Narzędzia do gier`): `beammp-launcher`,
