@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instalacja pliku .deb na Archu – w tle, z postępem w KStore (bez terminala):
 # kstore.py deb-build buduje z .deb pakiet Arch (makepkg, zależności przetłumaczone na nazwy z Arch),
-# potem pkexec pacman -U (okno polkit z hasłem) – pacman sam doinstaluje brakujące zależności.
+# potem sudo -A pacman -U (okno hasła KStore, z fallbackiem na pkexec) – pacman sam doinstaluje brakujące zależności.
 # Użycie: deb-install.sh /ścieżka/plik.deb   albo   deb-install.sh github:właściciel/repo
 set -e
 HERE=$(dirname "$(readlink -f "$0")")

@@ -115,7 +115,7 @@ Flickable {
         }
         SText {
             width: parent.width
-            text: "Pozycje z tarczą wymagają hasła administratora (okno polkit). Osierocone pakiety to zależności, których nie używa już żaden zainstalowany program."
+            text: "Pozycje z tarczą wymagają hasła administratora (okno hasła KStore). Osierocone pakiety to zależności, których nie używa już żaden zainstalowany program."
             color: Store.colSubtext; font.pixelSize: 12; wrapMode: Text.WordWrap
         }
     }

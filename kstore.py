@@ -28,7 +28,7 @@ DESKTOP_DIR = os.path.join(DATA_HOME, "applications")
 ICON_DIR = os.path.join(DATA_HOME, "icons/kstore")
 FEED_URL = "https://appimage.github.io/feed.json"
 APPIMAGE_DB_URL = "https://appimage.github.io/database/"
-KSTORE_VERSION = "7.2.0"
+KSTORE_VERSION = "7.2.1"
 SELF_REPO = os.environ.get("KSTORE_REPO", "RedPands2221/kstore")
 UA = f"kstore/{KSTORE_VERSION}"
 SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore", "settings.json")
@@ -2600,7 +2600,7 @@ def cmd_self_check(current=KSTORE_VERSION, repo=None):
 
 
 def cmd_self_update():
-    """Pobiera najnowszą wersję KStore z GitHub Releases, weryfikuje SHA-256 i instaluje przez pkexec pacman -U."""
+    """Pobiera najnowszą wersję KStore z GitHub Releases, weryfikuje SHA-256 i instaluje przez sudo -A pacman -U (z fallbackiem na pkexec)."""
     import hashlib
     if os.path.exists("/var/lib/pacman/db.lck"):
         raise RuntimeError("Inny program używa teraz pacmana – spróbuj za chwilę.")

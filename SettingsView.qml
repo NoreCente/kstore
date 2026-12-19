@@ -435,7 +435,7 @@ Item {
                                 required property string modelData
                                 icon: Store.sourceInfo[modelData].icon
                                 title: Store.sourceInfo[modelData].label
-                                subtitle: modelData === "arch" ? "Oficjalne repozytoria (pacman, przez okno polkit)"
+                                subtitle: modelData === "arch" ? "Oficjalne repozytoria (pacman, okno hasła KStore)"
                                     : modelData === "aur" ? "Pakiety społeczności – budowane przez yay/paru w tle"
                                     : modelData === "flatpak" ? (Store.status.flatpak ? "Flathub, instalacja dla użytkownika (bez hasła)" : "Flatpak nie jest zainstalowany")
                                     : modelData === "github" ? "Najnowsze wydania z GitHuba (AppImage albo .deb przez debtap)"

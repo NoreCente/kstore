@@ -53,6 +53,10 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.2.1
+
+- Zaktualizowano przestarzałe opisy „okno polkit” w widokach **Porządki** (`CleanupView.qml`) i **Ustawienia** (`SettingsView.qml`) oraz komentarze/dokumentację w `kstore.py` i `deb-install.sh` na **okno hasła KStore** (`sudo -A` + `askpass.qml`).
+
 ## Nowości w 7.2.0
 
 - **Jednolite natywne okno hasła KStore dla wszystkich operacji roota**:
