@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	kstoreVersion = "7.3.0"
+	kstoreVersion = "7.3.1"
 	feedURL       = "https://appimage.github.io/feed.json"
 	appImageDBURL = "https://appimage.github.io/database/"
 	listLimit     = 60

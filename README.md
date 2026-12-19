@@ -53,6 +53,12 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.3.1
+
+- **Biblioteka (`Zainstalowane`) widzi też aplikacje z metapakietów CachyOS/Arch** (`faugus-launcher`, `heroic-games-launcher`, `lutris`, `mpv` itd. instalowane jako zależności): `kstore-backend installed` wykrywa właścicieli plików `/usr/share/applications/*.desktop` i dołącza je do listy aplikacji (pozostałe zależności są wyszukiwalne podczas filtrowania).
+- **Wyszukiwanie w Bibliotece i Aktualizacjach**: `Enter` w polu wyszukiwania uruchamia globalne szukanie w całym sklepie; puste sekcje są ukrywane przy filtrowaniu, a na górze pojawia się przycisk „Szukaj w całym sklepie”.
+- **Wizualne poprawki**: płynny radialny gradient tła okna bez ostrych krawędzi kół, stonowana plakietka GitHub w ciemnym motywie oraz wygładzona rotacja ikony odświeżania.
+
 ## Nowości w 7.3.0
 
 - **100% backend w Go (zero zależności Python)**: wszystkie komendy (`catalog`, `collections`, `search`, `search-all`, `installed`, `updates`, `details`, `launch`, `cleanup-info`, `cleanup`, `theme`, `icons`, `backup-export`/`import`, `self-check`/`self-update`, `deb-build`, `rpm-build`, `wine`, `portable`, `appimage`, `github`, `cache-stats`, `clear-cache`, `diagnostics`) przeniesiono do statycznego pliku binarnego `kstore-backend`. Usunięto `kstore.py`, `iconfile.py` oraz wymóg pakietu `python`.

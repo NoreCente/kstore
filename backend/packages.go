@@ -103,20 +103,45 @@ func cmdStatus() map[string]any {
 	}
 }
 
+func desktopAppOwners() map[string]bool {
+	owners := map[string]bool{}
+	files, _ := filepath.Glob("/usr/share/applications/*.desktop")
+	if len(files) == 0 {
+		return owners
+	}
+	args := append([]string{"-Qo", "-q"}, files...)
+	_, o, _ := runCmd(30*time.Second, nil, "pacman", args...)
+	for _, pkg := range strings.Fields(o) {
+		owners[pkg] = true
+	}
+	return owners
+}
+
 func cmdInstalled() map[string]any {
 	var (
-		foreign map[string]bool
-		qeiOut  string
-		fpInst  map[string]flatpakEntry
-		db      map[string]map[string]any
-		locAI   []map[string]any
-		locDebs []map[string]any
-		locF    []map[string]any
+		foreign  map[string]bool
+		explicit map[string]bool
+		deskApps map[string]bool
+		qiOut    string
+		fpInst   map[string]flatpakEntry
+		db       map[string]map[string]any
+		locAI    []map[string]any
+		locDebs  []map[string]any
+		locF     []map[string]any
 	)
 	var wg sync.WaitGroup
-	wg.Add(6)
+	wg.Add(8)
 	go func() { defer wg.Done(); foreign = pacmanForeign() }()
-	go func() { defer wg.Done(); _, qeiOut, _ = runCmd(40*time.Second, nil, "pacman", "-Qei") }()
+	go func() {
+		defer wg.Done()
+		explicit = map[string]bool{}
+		_, o, _ := runCmd(20*time.Second, nil, "pacman", "-Qeq")
+		for _, p := range strings.Fields(o) {
+			explicit[p] = true
+		}
+	}()
+	go func() { defer wg.Done(); deskApps = desktopAppOwners() }()
+	go func() { defer wg.Done(); _, qiOut, _ = runCmd(40*time.Second, nil, "pacman", "-Qi") }()
 	go func() { defer wg.Done(); fpInst = flatpakInstalled() }()
 	go func() { defer wg.Done(); db = dbLoad() }()
 	go func() { defer wg.Done(); locDebs = localDebs() }()
@@ -125,8 +150,9 @@ func cmdInstalled() map[string]any {
 
 	locAI = localAppImagesWithDB(db)
 
-	res := make([]map[string]any, 0, 256)
-	for _, p := range parsePacmanInfo(qeiOut) {
+	res := make([]map[string]any, 0, 420)
+	deps := make([]map[string]any, 0, 800)
+	for _, p := range parsePacmanInfo(qiOut) {
 		n := p["Name"]
 		if n == "" {
 			continue
@@ -135,9 +161,21 @@ func cmdInstalled() map[string]any {
 		if foreign[n] {
 			src = "aur"
 		}
+		isExp := explicit[n]
+		isDesk := deskApps[n]
 		it := newItem(src, n, n, p["Description"], p["Version"], "", n, true)
 		it["size"] = p["Installed Size"]
-		res = append(res, it)
+		it["explicit"] = isExp
+		it["desktopApp"] = isDesk
+		if isExp || isDesk {
+			if !isExp {
+				it["asDep"] = true
+			}
+			res = append(res, it)
+		} else {
+			it["asDep"] = true
+			deps = append(deps, it)
+		}
 	}
 	for appID, f := range fpInst {
 		it := newItem("flatpak", appID, f.Name, "", f.Version, "", appID, true)
@@ -183,6 +221,7 @@ func cmdInstalled() map[string]any {
 	}
 	return map[string]any{
 		"items":     res,
+		"deps":      deps,
 		"local":     locAI,
 		"debs":      locDebs,
 		"files":     locF,

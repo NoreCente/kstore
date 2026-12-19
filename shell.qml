@@ -64,17 +64,33 @@ ShellRoot {
             anchors.fill: parent
             color: Store.colBackground
 
-            Rectangle {
+            // Płynny gradient ambientowy (bez ostrych krawędzi kół)
+            Canvas {
+                id: ambientWash
                 visible: Store.windowGradient && !Store.showSplash
-                anchors { left: parent.left; top: parent.top; leftMargin: -140; topMargin: -160 }
-                width: 480; height: 480; radius: 240
-                color: Qt.alpha(Store.colPrimary, Store.dark ? 0.08 : 0.06)
-            }
-            Rectangle {
-                visible: Store.windowGradient && !Store.showSplash
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: -140; bottomMargin: -180 }
-                width: 440; height: 440; radius: 220
-                color: Qt.alpha(Store.colTertiaryContainer, Store.dark ? 0.14 : 0.1)
+                anchors.fill: parent
+                property color c1: Store.colPrimary
+                property color c2: Store.colTertiaryContainer
+                property bool isDark: Store.dark
+                onC1Changed: requestPaint()
+                onC2Changed: requestPaint()
+                onIsDarkChanged: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const g1 = ctx.createRadialGradient(0, 0, 10, 0, 0, Math.max(width, height) * 0.55);
+                    g1.addColorStop(0, Qt.alpha(c1, isDark ? 0.14 : 0.1));
+                    g1.addColorStop(1, Qt.alpha(c1, 0));
+                    ctx.fillStyle = g1;
+                    ctx.fillRect(0, 0, width, height);
+                    const g2 = ctx.createRadialGradient(width, height, 10, width, height, Math.max(width, height) * 0.5);
+                    g2.addColorStop(0, Qt.alpha(c2, isDark ? 0.22 : 0.15));
+                    g2.addColorStop(1, Qt.alpha(c2, 0));
+                    ctx.fillStyle = g2;
+                    ctx.fillRect(0, 0, width, height);
+                }
             }
 
             focus: true
@@ -235,10 +251,32 @@ ShellRoot {
                             anchors.fill: parent; contentHeight: instCol.implicitHeight + 100; clip: true
                             boundsBehavior: Flickable.StopAtBounds; ScrollBar.vertical: ScrollBar {}
                             Column {
-                                id: instCol; x: 24; width: parent.width - 48; spacing: 24
+                                id: instCol; x: 24; width: parent.width - 48; spacing: 22
                                 readonly property string q: Store.query.trim().toLowerCase()
                                 function filt(list) {
                                     return q === "" ? list : list.filter(x => x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q) || (x.summary ?? "").toLowerCase().includes(q));
+                                }
+                                readonly property var depMatches: q === "" ? [] : filt(Store.installedDeps)
+                                readonly property int totalMatches: filt(Store.installed).length + filt(Store.localAppImages).length + filt(Store.localDebs).length + depMatches.length
+
+                                Rectangle {
+                                    visible: instCol.q !== ""
+                                    width: parent.width; height: 52; radius: Store.r(14)
+                                    color: Store.colCardBg; border.width: 1; border.color: Store.colCardBorder
+                                    MIcon { id: gsIc; text: "travel_explore"; size: 20; color: Store.colPrimary; anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
+                                    SText {
+                                        anchors { left: gsIc.right; leftMargin: 10; right: gsBtn.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                        text: instCol.totalMatches === 0
+                                            ? "Nie znaleziono „" + Store.query.trim() + "” w zainstalowanych."
+                                            : "Filtruję bibliotekę dla „" + Store.query.trim() + "” (" + instCol.totalMatches + " trafień)."
+                                        color: Store.colOnSurfaceVariant; font.pixelSize: Store.sp(13); elide: Text.ElideRight
+                                    }
+                                    Btn {
+                                        id: gsBtn
+                                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                        kind: "filled"; icon: "search"; text: "Szukaj w całym sklepie (Enter)"
+                                        onClicked: Store.runSearch()
+                                    }
                                 }
                                 SText {
                                     visible: Store.installedError !== ""
@@ -258,18 +296,24 @@ ShellRoot {
                                     model: ["flatpak", "appimage", "github", "wine", "portable", "aur", "arch"]
                                     AppSection {
                                         required property string modelData
-                                        visible: Store.sources[modelData] ?? true
-                                        title: modelData === "arch" ? "Arch Linux (zainstalowane jawnie)" : Store.sourceInfo[modelData].label
+                                        visible: (Store.sources[modelData] ?? true) && (instCol.q === "" || items.length > 0)
+                                        title: modelData === "arch" ? "Arch Linux (aplikacje i pakiety jawne)" : Store.sourceInfo[modelData].label
                                         icon: Store.sourceInfo[modelData].icon; source: modelData
                                         items: instCol.filt(Store.installed.filter(x => x.source === modelData))
-                                        loading: Store.installedLoading; emptyText: "Nic tu nie ma"
+                                        loading: Store.installedLoading; emptyText: instCol.q === "" ? "Nic tu nie ma" : ""
                                         collapsedRows: modelData === "arch" ? 3 : 4
                                     }
+                                }
+                                AppSection {
+                                    visible: instCol.depMatches.length > 0
+                                    title: "Zależności systemowe"; icon: "extension"; source: "arch"
+                                    items: instCol.depMatches; collapsedRows: 3
                                 }
                             }
                         }
                         Btn {
                             anchors { right: parent.right; top: parent.top; rightMargin: 24 }
+                            visible: Store.query.trim() === ""
                             kind: "tonal"; icon: "refresh"; text: "Odśwież"
                             busy: Store.installedLoading
                             onClicked: Store.loadInstalled()

@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "7.3.0"
+    readonly property string version: "7.3.1"
     readonly property string home: Quickshell.env("HOME")
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"
@@ -401,11 +401,11 @@ Singleton {
     })
     function sourceColor(src) {
         return src === "arch" ? colPrimaryContainer : src === "aur" ? colTertiaryContainer
-            : src === "flatpak" ? colSecondaryContainer : src === "github" ? c("inverse_surface", "#e3e2e9") : colLayer3;
+            : src === "flatpak" ? colSecondaryContainer : src === "github" ? Qt.alpha(colOnSurface, dark ? 0.14 : 0.1) : colLayer3;
     }
     function sourceOnColor(src) {
         return src === "arch" ? colOnPrimaryContainer : src === "aur" ? colOnTertiaryContainer
-            : src === "flatpak" ? colOnSecondaryContainer : src === "github" ? c("inverse_on_surface", "#2f3036") : colOnSurface;
+            : src === "flatpak" ? colOnSecondaryContainer : src === "github" ? colOnSurface : colOnSurface;
     }
 
     // ------------------------------------------------------------ świeżość danych i odświeżanie (7.3)
@@ -784,6 +784,7 @@ Singleton {
 
     // ------------------------------------------------------------ zainstalowane
     property var installed: []
+    property var installedDeps: []
     property var localAppImages: []
     property var localDebs: []
     property var localFiles: []
@@ -806,6 +807,7 @@ Singleton {
                         s.installedError = j.error;
                     } else {
                         s.installed = j.items ?? [];
+                        s.installedDeps = j.deps ?? [];
                         s.localAppImages = j.local ?? [];
                         s.localDebs = j.debs ?? [];
                         s.localFiles = j.files ?? [];

@@ -221,6 +221,7 @@ Item {
             border.width: Store.glassBorders ? 1 : 0; border.color: Store.colCardBorder
             MIcon {
                 anchors.centerIn: parent; text: "refresh"; size: 20
+                smooth: true; antialiasing: true
                 color: Store.globalRefreshing ? Store.colPrimary : Store.colOnSurfaceVariant
                 RotationAnimation on rotation {
                     from: 0; to: 360; duration: 1000; loops: Animation.Infinite
@@ -303,7 +304,7 @@ Item {
                     if (sugg.visible && sel >= 0) {
                         Store.openDetails(sugg.items[sel]);
                         focus = false;
-                    } else if (Store.page !== "installed" && Store.page !== "updates" && text.trim() !== "") {
+                    } else if (text.trim() !== "") {
                         Store.runSearch();
                     }
                 }
