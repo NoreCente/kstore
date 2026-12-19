@@ -76,8 +76,134 @@ func TestPacmanArgs(t *testing.T) {
 	if args := pacmanArgs([]string{"python3", "/usr/share/kstore/kstore.py", "cleanup", "pacman-cache"}); strings.Join(args, " ") != "-Scc --noconfirm" {
 		t.Fatalf("unexpected cleanup args: %v", args)
 	}
+	if args := pacmanArgs([]string{"/usr/share/kstore/kstore-backend", "pacman", "-S", "htop"}); strings.Join(args, " ") != "-S htop" {
+		t.Fatalf("unexpected go pacman args: %v", args)
+	}
+	if args := pacmanArgs([]string{"/usr/share/kstore/kstore-backend", "cleanup", "pacman-cache-keep"}); strings.Join(args, " ") != "-Sc --noconfirm" {
+		t.Fatalf("unexpected pacman-cache-keep args: %v", args)
+	}
 	if args := pacmanArgs([]string{"flatpak", "update", "-y"}); args != nil {
 		t.Fatalf("expected nil for flatpak, got %v", args)
+	}
+}
+
+func TestGoBackendParity(t *testing.T) {
+	// aurHelperFlags
+	if f := strings.Join(aurHelperFlags("paru"), " "); !strings.Contains(f, "--skipreview") || strings.Contains(f, "--answerclean") {
+		t.Fatalf("bad paru flags: %s", f)
+	}
+	if f := strings.Join(aurHelperFlags("yay"), " "); !strings.Contains(f, "--answerclean") {
+		t.Fatalf("bad yay flags: %s", f)
+	}
+
+	// elevateCmd
+	argv, _ := elevateCmd([]string{"pacman", "-S", "vlc"})
+	if argv[0] != "sudo" && argv[0] != "pkexec" {
+		t.Fatalf("unexpected elevate cmd: %v", argv)
+	}
+
+	// versionNewer & versionTuple
+	if !versionNewer("7.3.0", "7.2.1") {
+		t.Fatal("expected 7.3.0 > 7.2.1")
+	}
+	if versionNewer("7.2.1", "7.2.1") || versionNewer("6.9.0", "7.0.0") {
+		t.Fatal("bad version comparison")
+	}
+
+	// categorizeAUR
+	if cats := categorizeAUR("beammp-launcher", "multiplayer mod for BeamNG"); !strings.Contains(strings.Join(cats, ","), "games") {
+		t.Fatalf("expected games category, got %v", cats)
+	}
+	if cats := categorizeAUR("antigravity-ide", "Google agentic IDE"); !strings.Contains(strings.Join(cats, ","), "development") {
+		t.Fatalf("expected development category, got %v", cats)
+	}
+
+	// classifyFile
+	if k, _, ok := classifyFile("App-x86_64.AppImage"); !ok || k != "appimage" {
+		t.Fatalf("expected appimage, got %s %v", k, ok)
+	}
+	if k, _, ok := classifyFile("foo-win64.zip"); !ok || k != "winzip" {
+		t.Fatalf("expected winzip, got %s %v", k, ok)
+	}
+	if _, _, ok := classifyFile("foo-arm64.deb"); ok {
+		t.Fatal("expected arm64 deb rejected")
+	}
+	if _, _, ok := classifyFile("foo.sha256"); ok {
+		t.Fatal("expected sha256 rejected")
+	}
+
+	// stripHTML
+	if got := stripHTML("<ul><li>One</li><li>Two &amp; Three</li></ul>"); !strings.Contains(got, "• One") || !strings.Contains(got, "Two & Three") {
+		t.Fatalf("bad stripHTML: %q", got)
+	}
+
+	// collections integrity (all 11 collections + key packages)
+	if len(collections) != 11 {
+		t.Fatalf("expected 11 collections, got %d", len(collections))
+	}
+	allIDs := map[string]bool{}
+	for _, c := range collections {
+		if c.ID == "" || c.Title == "" || len(c.Packages) == 0 {
+			t.Fatalf("invalid collection: %+v", c)
+		}
+		for _, p := range c.Packages {
+			allIDs[p.ID] = true
+		}
+	}
+	for _, req := range []string{"antigravity", "antigravity-cli", "antigravity-ide", "beammp-launcher", "r2modman-bin", "prismlauncher", "modrinth-app", "minecraft-launcher"} {
+		if !allIDs[req] {
+			t.Fatalf("missing %s in collections", req)
+		}
+	}
+
+	// dirSize
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "a.bin"), bytes.Repeat([]byte("x"), 1024), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if sz, cnt := dirSize(d); sz != 1024 || cnt != 1 {
+		t.Fatalf("dirSize got %d %d, want 1024 1", sz, cnt)
+	}
+
+	// cachedLoad (TTL + force bypass + stale fallback)
+	oldCache := cacheDir
+	cacheDir = t.TempDir()
+	defer func() { cacheDir = oldCache }()
+	calls := 0
+	v1, err := cachedLoad("test-item.json", 60*1e9, false, func() (map[string]int, error) {
+		calls++
+		return map[string]int{"n": calls}, nil
+	})
+	if err != nil || v1["n"] != 1 {
+		t.Fatalf("first cachedLoad failed: %v %v", v1, err)
+	}
+	v2, _ := cachedLoad("test-item.json", 60*1e9, false, func() (map[string]int, error) {
+		calls++
+		return map[string]int{"n": calls}, nil
+	})
+	if v2["n"] != 1 || calls != 1 {
+		t.Fatalf("expected cache hit, got %v calls=%d", v2, calls)
+	}
+	v3, _ := cachedLoad("test-item.json", 60*1e9, true, func() (map[string]int, error) {
+		calls++
+		return map[string]int{"n": calls}, nil
+	})
+	if v3["n"] != 2 || calls != 2 {
+		t.Fatalf("expected force bypass, got %v calls=%d", v3, calls)
+	}
+	v4, err := cachedLoad("test-item.json", 60*1e9, true, func() (map[string]int, error) {
+		return nil, errors.New("offline")
+	})
+	if err != nil || v4["n"] != 2 {
+		t.Fatalf("expected stale fallback, got %v %v", v4, err)
+	}
+
+	// parsePacmanSize
+	if got := parsePacmanSize("1.50 MiB"); got != 1572864 {
+		t.Fatalf("parsePacmanSize got %d, want 1572864", got)
+	}
+	if got := parsePacmanSize("2048 B"); got != 2048 {
+		t.Fatalf("parsePacmanSize got %d, want 2048", got)
 	}
 }
 

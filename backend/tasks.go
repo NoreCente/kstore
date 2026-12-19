@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -41,20 +40,6 @@ func ensureEnv(base []string) []string {
 	}
 	return out
 }
-
-var cacheDir = func() string {
-	d := os.Getenv("XDG_CACHE_HOME")
-	if d == "" {
-		d = filepath.Join(os.Getenv("HOME"), ".cache")
-	}
-	return filepath.Join(d, "kstore")
-}()
-
-var (
-	tasksPath  = filepath.Join(cacheDir, "tasks.json")
-	tasksLock  = filepath.Join(cacheDir, "tasks.lock")
-	workerLock = filepath.Join(cacheDir, "worker.lock")
-)
 
 type Task = map[string]any
 

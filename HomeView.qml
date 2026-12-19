@@ -1,10 +1,10 @@
-// Strona główna KStore 7.0: baner aktualizacji / Co nowego, karuzela, panel statystyk, zestawy i półki
+// Strona główna KStore 7.3: baner aktualizacji, Co nowego, karuzela, żywy pasek stanu i półki.
 import QtQuick
 import QtQuick.Controls
 
 Flickable {
     id: hv
-    contentHeight: col.implicitHeight + 120
+    contentHeight: col.implicitHeight + 110
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
@@ -42,44 +42,36 @@ Flickable {
         id: col
         x: 24
         width: hv.width - 48
-        spacing: 22
+        spacing: 20
 
-        // Baner nowej wersji KStore lub restartu po aktualizacji
+        // Baner nowej wersji / restartu
         Rectangle {
             visible: Store.selfUpdatedNeedsRestart || (Store.selfUpdate?.hasUpdate ?? false)
             width: parent.width
-            height: 72
-            radius: Store.r(22)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Store.colPrimaryContainer }
-                GradientStop { position: 1.0; color: Store.mix(Store.colPrimary, Store.colPrimaryContainer, 0.35) }
-            }
+            height: 68
+            radius: Store.r(16)
+            color: Store.colPrimaryContainer
             border.width: 1
             border.color: Qt.alpha(Store.colPrimary, 0.45)
             Row {
-                anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
-                spacing: 14
-                Rectangle {
-                    width: 42; height: 42; radius: Store.r(14)
-                    color: Store.colPrimary
-                    MIcon { anchors.centerIn: parent; text: Store.selfUpdatedNeedsRestart ? "restart_alt" : "system_update"; fill: 1; size: 22; color: Store.colOnPrimary }
-                }
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                spacing: 12
+                MIcon { text: Store.selfUpdatedNeedsRestart ? "restart_alt" : "system_update"; fill: 1; size: 24; color: Store.colPrimary; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
+                    spacing: 1
                     SText {
-                        text: Store.selfUpdatedNeedsRestart ? "KStore został zaktualizowany!" : ("Dostępny KStore " + (Store.selfUpdate?.latest || ""))
-                        font.pixelSize: 15; font.weight: Font.Bold; color: Store.colOnPrimaryContainer
+                        text: Store.selfUpdatedNeedsRestart ? "KStore został zaktualizowany" : ("Dostępny KStore " + (Store.selfUpdate?.latest || ""))
+                        font.pixelSize: Store.sp(14); font.weight: Font.Bold; color: Store.colOnPrimaryContainer
                     }
                     SText {
                         text: Store.selfUpdatedNeedsRestart ? "Uruchom ponownie, aby załadować nową wersję." : ("Obecna wersja: " + Store.version + " · weryfikacja SHA-256")
-                        font.pixelSize: 12; color: Store.colOnPrimaryContainer; opacity: 0.85
+                        font.pixelSize: Store.sp(12); color: Store.colOnPrimaryContainer; opacity: 0.85
                     }
                 }
             }
             Btn {
-                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                 kind: "filled"
                 icon: Store.selfUpdatedNeedsRestart ? "restart_alt" : "download"
                 text: Store.selfUpdatedNeedsRestart ? "Uruchom ponownie" : "Zaktualizuj teraz"
@@ -87,117 +79,150 @@ Flickable {
             }
         }
 
-        // Baner „Co nowego w 7.0” (jednorazowy, zamykany)
+        // Jednorazowy komunikat „Co nowego w 7.3”
         Rectangle {
             visible: Store.settingsLoaded && Store.whatsNewSeen !== Store.version && !(Store.selfUpdate?.hasUpdate ?? false)
             width: parent.width
-            height: 68
-            radius: Store.r(20)
+            height: 64
+            radius: Store.r(14)
             color: Store.colCardBg
             border.width: 1
             border.color: Store.colCardBorder
             Row {
-                anchors { left: parent.left; leftMargin: 18; right: wnClose.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: 16; right: wnClose.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 spacing: 12
-                MIcon { text: "auto_awesome"; fill: 1; size: 24; color: Store.colPrimary; anchors.verticalCenter: parent.verticalCenter }
+                MIcon { text: "bolt"; fill: 1; size: 22; color: Store.colPrimary; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
-                    SText { text: "Nowy KStore " + Store.version + " – BeamMP, menedżery modów, emulatory i nowe opcje wizualne"; font.pixelSize: 14; font.weight: Font.Bold }
-                    SText { text: "11 zestawów startowych, 3 style zakładek, gradient okna, tint źródeł i filtracja kolekcji."; font.pixelSize: 12; color: Store.colSubtext; elide: Text.ElideRight }
+                    SText { text: "KStore " + Store.version + ": pełny backend w Go, nowy front i działanie w tle"; font.pixelSize: Store.sp(14); font.weight: Font.Bold }
+                    SText { text: "Brak zależności Python, szybsze odświeżanie, 8 zakładek Ustawień, diagnostyka i animowana ikona w tle."; font.pixelSize: Store.sp(12); color: Store.colSubtext; elide: Text.ElideRight }
                 }
             }
             Btn {
                 id: wnClose
-                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 kind: "text"; text: "OK"; icon: "check"; pad: 10
                 onClicked: Store.set("whatsNewSeen", Store.version)
+            }
+        }
+
+        // Stan błędu katalogu
+        Rectangle {
+            visible: Store.catalogErrorText !== "" && Store.apps.length === 0
+            width: parent.width
+            height: 70
+            radius: Store.r(14)
+            color: Qt.alpha(Store.colErrorContainer, 0.7)
+            Row {
+                anchors { left: parent.left; leftMargin: 18; right: errRetry.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 12
+                MIcon { text: "error"; size: 22; color: Store.colOnErrorContainer; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    SText { text: "Nie udało się wczytać katalogu"; font.pixelSize: Store.sp(14); font.weight: Font.Bold; color: Store.colOnErrorContainer }
+                    SText { text: Store.catalogErrorText; font.pixelSize: Store.sp(12); color: Store.colOnErrorContainer; opacity: 0.9; elide: Text.ElideRight }
+                }
+            }
+            Btn {
+                id: errRetry
+                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                kind: "tonal"; icon: "refresh"; text: "Ponów"
+                onClicked: Store.loadCatalog(true)
             }
         }
 
         HeroCarousel {
             width: parent.width
             visible: Store.showHero && Store.featuredItems.length > 0
-            height: visible ? (Store.heroStyle === "compact" ? 214 : 316) : 0
+            height: visible ? (Store.heroStyle === "compact" ? 210 : 300) : 0
         }
 
-        // Szybki panel statystyk (4 kafelki)
-        Row {
-            id: statsRow
-            width: parent.width
-            spacing: Store.gap
-            readonly property var cards: [
-                ["apps", "W katalogu", hv.fmt(Store.apps.length), "Wszystkie źródła", () => Store.go("catalog", "")],
-                ["download_done", "Zainstalowane", hv.fmt(Store.installed.length), "Otwórz bibliotekę", () => Store.go("installed")],
-                ["system_update_alt", "Aktualizacje", hv.fmt(Store.updateCount), Store.updateCount > 0 ? "Gotowe do instalacji" : "System aktualny", () => Store.go("updates")],
-                ["inventory_2", "Zestawy startowe", hv.fmt(Store.collections.length), "Instalacja 1 kliknięciem", () => Store.go("collections")]
-            ]
-            Repeater {
-                model: statsRow.cards
-                Rectangle {
-                    id: stCard
-                    required property var modelData
-                    width: (statsRow.width - Store.gap * 3) / 4
-                    height: 82
-                    radius: Store.r(20)
-                    color: stMa.containsMouse ? Store.colCardHover : Store.colCardBg
-                    border.width: Store.glassBorders ? 1 : 0
-                    border.color: stMa.containsMouse ? Qt.alpha(Store.colPrimary, 0.45) : Store.colCardBorder
-                    Behavior on color { ColorAnimation { duration: Store.dur(160) } }
-                    Row {
-                        anchors { left: parent.left; leftMargin: 16; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                        spacing: 12
-                        Rectangle {
-                            width: 44; height: 44; radius: Store.r(14)
-                            color: stCard.modelData[0] === "system_update_alt" && Store.updateCount > 0 ? Store.colPrimary : Store.colSecondaryContainer
-                            anchors.verticalCenter: parent.verticalCenter
-                            MIcon {
-                                anchors.centerIn: parent; text: stCard.modelData[0]; fill: 1; size: 22
-                                color: stCard.modelData[0] === "system_update_alt" && Store.updateCount > 0 ? Store.colOnPrimary : Store.colOnSecondaryContainer
-                            }
-                        }
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 1
-                            SText { text: stCard.modelData[2]; font.pixelSize: 20; font.weight: Font.Bold }
-                            SText { text: stCard.modelData[1]; font.pixelSize: 12; color: Store.colSubtext }
-                        }
-                    }
-                    MouseArea { id: stMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: stCard.modelData[4]() }
-                }
-            }
-        }
-
-        // Szybkie wejście do zestawów startowych
+        // Pasek podsumowania realnych danych + szybkie odświeżanie
         Rectangle {
             width: parent.width
-            height: 80
-            radius: Store.r(22)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Store.colSecondaryContainer }
-                GradientStop { position: 1.0; color: Store.mix(Store.colTertiaryContainer, Store.colSecondaryContainer, 0.45) }
-            }
+            height: 66
+            radius: Store.r(14)
+            color: Store.colCardBg
             border.width: Store.glassBorders ? 1 : 0
             border.color: Store.colCardBorder
             Row {
-                anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
-                spacing: 14
-                Rectangle {
-                    width: 46; height: 46; radius: Store.r(15)
-                    color: Store.colPrimary
-                    MIcon { anchors.centerIn: parent; text: "inventory_2"; fill: 1; size: 24; color: Store.colOnPrimary }
+                id: summaryRow
+                anchors { left: parent.left; leftMargin: 8; right: refreshStrip.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                Repeater {
+                    model: [
+                        ["apps", "Katalog", hv.fmt(Store.apps.length), () => Store.go("catalog", "")],
+                        ["download_done", "Zainstalowane", hv.fmt(Store.installed.length), () => Store.go("installed")],
+                        ["system_update_alt", "Aktualizacje", hv.fmt(Store.updateCount), () => Store.go("updates")],
+                        ["inventory_2", "Zestawy", hv.fmt(Store.collections.length), () => Store.go("collections")]
+                    ]
+                    Rectangle {
+                        id: sc
+                        required property var modelData
+                        width: (summaryRow.width - 12) / 4
+                        height: 50
+                        radius: Store.r(10)
+                        color: sma.containsMouse ? Store.colLayer3 : "transparent"
+                        Row {
+                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 10
+                            MIcon {
+                                text: sc.modelData[0]; size: 20
+                                fill: sc.modelData[0] === "system_update_alt" && Store.updateCount > 0 ? 1 : 0
+                                color: sc.modelData[0] === "system_update_alt" && Store.updateCount > 0 ? Store.colError : Store.colPrimary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                SText { text: sc.modelData[2]; font.pixelSize: Store.sp(16); font.weight: Font.Bold }
+                                SText { text: sc.modelData[1]; font.pixelSize: Store.sp(11); color: Store.colSubtext }
+                            }
+                        }
+                        MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sc.modelData[3]() }
+                    }
                 }
+            }
+            Row {
+                id: refreshStrip
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 8
+                SText {
+                    visible: Store.lastUpdated.catalog !== undefined
+                    text: Store.fmtTime(Store.lastUpdated.catalog)
+                    font.pixelSize: Store.sp(11); color: Store.colSubtext
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Btn {
+                    kind: "tonal"; icon: "refresh"; text: "Odśwież"
+                    busy: Store.globalRefreshing
+                    onClicked: Store.refreshAll(true)
+                }
+            }
+        }
+
+        // Skrót do zestawów startowych
+        Rectangle {
+            width: parent.width
+            height: 70
+            radius: Store.r(16)
+            color: Store.colSecondaryContainer
+            border.width: Store.glassBorders ? 1 : 0
+            border.color: Store.colCardBorder
+            Row {
+                anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+                spacing: 14
+                MIcon { text: "inventory_2"; fill: 1; size: 26; color: Store.colOnSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-                    SText { text: "Zestawy startowe"; font.pixelSize: 17; font.weight: Font.Bold; color: Store.colOnSecondaryContainer }
-                    SText { text: "BeamMP · Mody (r2modman, Nexus, MO2) · Emulatory · Sprzęt/RGB · Antigravity · Launchery MC"; font.pixelSize: 12; color: Store.colOnSecondaryContainer; opacity: 0.85 }
+                    spacing: 1
+                    SText { text: "Zestawy startowe"; font.pixelSize: Store.sp(16); font.weight: Font.Bold; color: Store.colOnSecondaryContainer }
+                    SText { text: "BeamMP · Mody (r2modman, Nexus, MO2) · Emulatory · Sprzęt/RGB · Antigravity · Launchery MC"; font.pixelSize: Store.sp(12); color: Store.colOnSecondaryContainer; opacity: 0.85 }
                 }
             }
             Btn {
-                anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-                kind: "filled"; icon: "arrow_forward"; text: "Zobacz zestawy"
+                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                kind: "filled"; icon: "inventory_2"; text: "Otwórz zestawy"
                 onClicked: Store.go("collections")
             }
         }

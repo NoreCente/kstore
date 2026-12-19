@@ -1,4 +1,5 @@
-// Porządki: osierocone pakiety, pamięci podręczne, nieużywane runtime'y Flatpak, kosz
+// Porządki KStore 7.3: podgląd zajętości dysku, bezpieczne czyszczenie pacmana (-Sc / -Scc),
+// potwierdzenie operacji usuwających dane, dziennik systemd i prawdziwe stany ładowania / błędu.
 import QtQuick
 import QtQuick.Controls
 
@@ -8,57 +9,201 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-    readonly property var c: Store.cleanup
-    readonly property real total: c ? c.orphansSize + c.pacmanCache + c.yayCache + c.trash : 0
 
-    // [klucz zadania, ikona, tytuł, opis, rozmiar, liczba, czy wymaga hasła, czy jest co sprzątać]
+    readonly property var c: Store.cleanup
+    readonly property real total: c ? (c.total ?? (c.orphansSize + c.pacmanCache + c.yayCache + c.trash + c.storeCache)) : 0
+    property string pendingKey: ""
+    property string pendingLabel: ""
+    property bool orphansExpanded: false
+
+    function requestClean(key, label, destructive) {
+        if (destructive && Store.confirmDestructive) {
+            pendingKey = key;
+            pendingLabel = label;
+            return;
+        }
+        Store.runCleanup(key, label);
+    }
+
     readonly property var rows: !c ? [] : [
-        ["orphans", "link_off", "Osierocone pakiety", c.orphans.length ? c.orphans.join(", ") : "Brak – wszystkie pakiety są komuś potrzebne",
-            c.orphansSize, c.orphans.length + " pakietów", true, c.orphans.length > 0],
-        ["pacman-cache", "inventory_2", "Pamięć podręczna pacmana", "Pobrane pliki pakietów. Po wyczyszczeniu nie cofniesz pakietu do starszej wersji bez ponownego pobrania.",
-            c.pacmanCache, "", true, c.pacmanCache > 50e6],
-        ["yay-cache", "construction", "Pamięć podręczna yay/paru (AUR)", "Źródła i zbudowane pakiety z AUR. Następna instalacja zbuduje je od nowa.",
-            c.yayCache, "", false, c.yayCache > 10e6],
-        ["flatpak-unused", "package_2", "Nieużywane runtime'y Flatpak", c.flatpakUnused.length ? c.flatpakUnused.join(", ") : "Brak nieużywanych",
-            -1, c.flatpakUnused.length + " elementów", false, c.flatpakUnused.length > 0],
-        ["trash", "delete", "Kosz", "Trwale usuwa wszystko z kosza", c.trash, "", false, c.trash > 4096],
-        ["store-cache", "storefront", "Pamięć podręczna KStore", "Katalog aplikacji i pobrane instalatory – katalog pobierze się ponownie przy starcie", c.storeCache, "", false, c.storeCache > 1e6]]
+        { key: "orphans", icon: "link_off", title: "Osierocone pakiety",
+          desc: c.orphans.length ? (orphansExpanded ? c.orphans.join(", ") : c.orphans.slice(0, 8).join(", ") + (c.orphans.length > 8 ? " … (kliknij, aby rozwinąć)" : "")) : "Brak niepotrzebnych zależności",
+          bytes: c.orphansSize, meta: c.orphans.length + " pakietów", root: true, active: c.orphans.length > 0, destructive: true, expandable: c.orphans.length > 8 },
+        { key: Store.cleanupKeepCache ? "pacman-cache-keep" : "pacman-cache", icon: "inventory_2", title: "Pamięć podręczna pacmana",
+          desc: (c.pacmanCacheFiles ?? 0) + " plików · " + (Store.cleanupKeepCache ? "Domyślnie: usuwa tylko nieużywane wersje (pacman -Sc)" : "Domyślnie: usuwa wszystkie pliki (pacman -Scc)"),
+          bytes: c.pacmanCache, meta: "", root: true, active: c.pacmanCache > 10e6, destructive: !Store.cleanupKeepCache, dualPacman: true },
+        { key: "yay-cache", icon: "construction", title: "Pamięć podręczna yay / paru (AUR)",
+          desc: "Źródła i zbudowane paczki AUR. Następna instalacja zbuduje je od nowa.",
+          bytes: c.yayCache, meta: "", root: false, active: c.yayCache > 10e6, destructive: false },
+        { key: "flatpak-unused", icon: "package_2", title: "Nieużywane runtime'y Flatpak",
+          desc: c.flatpakUnused.length ? c.flatpakUnused.join(", ") : "Brak nieużywanych runtime'ów",
+          bytes: -1, meta: c.flatpakUnused.length + " elementów", root: false, active: c.flatpakUnused.length > 0, destructive: false },
+        { key: "trash", icon: "delete", title: "Kosz",
+          desc: "Trwale usuwa zawartość kosza (~/.local/share/Trash)",
+          bytes: c.trash, meta: (c.trashCount ?? 0) + " elementów", root: false, active: c.trash > 4096, destructive: true },
+        { key: "downloads-cache", icon: "downloading", title: "Pobrane instalatory KStore",
+          desc: "Tymczasowe pliki .deb/.rpm/.exe/.zip w ~/.cache/kstore/downloads",
+          bytes: c.downloadsCache ?? 0, meta: "", root: false, active: (c.downloadsCache ?? 0) > 1e5, destructive: false },
+        { key: "store-cache", icon: "storefront", title: "Cała pamięć podręczna KStore",
+          desc: "Katalog aplikacji, gry, ikony i pobrane instalatory (odtworzy się przy kolejnym odświeżeniu)",
+          bytes: c.storeCache, meta: "", root: false, active: c.storeCache > 1e6, destructive: false },
+        { key: "journal", icon: "article", title: "Dziennik systemd (journald)",
+          desc: "Tylko podgląd. Aby ograniczyć do 200 MB, skopiuj polecenie i uruchom w terminalu.",
+          bytes: c.journal ?? 0, meta: "tylko odczyt", root: false, active: (c.journal ?? 0) > 250e6, readOnly: true }
+    ]
 
     Column {
         id: col
         x: 24
         width: cv.width - 48
-        spacing: 16
+        spacing: 14
 
+        // Nagłówek + pasek podziału zajętego miejsca
         Rectangle {
             width: parent.width
-            height: 150
-            radius: Store.r(30)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: Store.colPrimaryContainer }
-                GradientStop { position: 1; color: Store.colTertiaryContainer }
-            }
-            MIcon {
-                anchors { right: parent.right; rightMargin: 34; verticalCenter: parent.verticalCenter }
-                text: "mop"; fill: 1; size: 110
-                color: Qt.alpha(Store.colOnPrimaryContainer, 0.18)
-                rotation: -15
-            }
-            Column {
-                anchors { left: parent.left; leftMargin: 32; verticalCenter: parent.verticalCenter }
-                spacing: 4
-                SText { text: "Porządki"; font.pixelSize: 32; font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
-                SText {
-                    text: Store.cleanupLoading && !cv.c ? "Liczę, ile można zwolnić…" : "Do zwolnienia: " + Store.fmtBytes(cv.total)
-                    font.pixelSize: 16; color: Store.colOnPrimaryContainer; opacity: 0.85
+            height: 158
+            radius: Store.r(20)
+            color: Store.colPrimaryContainer
+            border.width: 1
+            border.color: Qt.alpha(Store.colPrimary, 0.3)
+
+            Row {
+                anchors { left: parent.left; leftMargin: 24; top: parent.top; topMargin: 22 }
+                spacing: 14
+                Rectangle {
+                    width: 50; height: 50; radius: Store.r(14)
+                    color: Store.colPrimary
+                    MIcon { anchors.centerIn: parent; text: "mop"; fill: 1; size: 26; color: Store.colOnPrimary }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    SText { text: "Porządki systemowe"; font.pixelSize: Store.sp(24); font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
+                    SText {
+                        text: Store.cleanupLoading && !cv.c ? "Skanuję katalogi w Go…"
+                            : cv.c ? "Do odzyskania: " + Store.fmtBytes(cv.total) + "  ·  odświeżono " + Store.fmtTime(Store.lastUpdated.cleanup)
+                            : "Gotowe do przeskanowania"
+                        font.pixelSize: Store.sp(13); color: Store.colOnPrimaryContainer; opacity: 0.88
+                    }
                 }
             }
-            Btn {
-                anchors { right: parent.right; rightMargin: 24; bottom: parent.bottom; bottomMargin: 18 }
-                kind: "tonal"; icon: "refresh"; text: "Przelicz"; busy: Store.cleanupLoading
-                onClicked: Store.loadCleanup()
+
+            Row {
+                anchors { right: parent.right; rightMargin: 20; top: parent.top; topMargin: 26 }
+                spacing: 8
+                Btn {
+                    kind: "tonal"; icon: "refresh"; text: "Przelicz"
+                    busy: Store.cleanupLoading
+                    onClicked: Store.loadCleanup()
+                }
             }
+
+            // Proporcjonalny pasek zużycia
+            Column {
+                visible: cv.c !== null && cv.total > 0
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 22; bottomMargin: 18 }
+                spacing: 8
+                Rectangle {
+                    id: barTrack
+                    width: parent.width
+                    height: 10
+                    radius: 5
+                    color: Qt.alpha(Store.colOnPrimaryContainer, 0.14)
+                    clip: true
+                    Row {
+                        anchors.fill: parent
+                        spacing: 2
+                        Repeater {
+                            model: !cv.c ? [] : [
+                                [cv.c.pacmanCache, Store.colPrimary],
+                                [cv.c.trash, Store.colError],
+                                [cv.c.yayCache, Store.mix(Store.colPrimary, "#ffffff", 0.55)],
+                                [cv.c.orphansSize, Store.c("tertiary", "#c8a2f0")],
+                                [cv.c.storeCache, Qt.alpha(Store.colOnPrimaryContainer, 0.55)]
+                            ]
+                            Rectangle {
+                                required property var modelData
+                                height: barTrack.height
+                                width: Math.max(modelData[0] > 0 ? 4 : 0, (barTrack.width - 8) * (modelData[0] / Math.max(1, cv.total)))
+                                color: modelData[1]
+                            }
+                        }
+                    }
+                }
+                Row {
+                    spacing: 16
+                    Repeater {
+                        model: !cv.c ? [] : [
+                            ["pacman", cv.c.pacmanCache, Store.colPrimary],
+                            ["Kosz", cv.c.trash, Store.colError],
+                            ["AUR", cv.c.yayCache, Store.mix(Store.colPrimary, "#ffffff", 0.55)],
+                            ["Osierocone", cv.c.orphansSize, Store.c("tertiary", "#c8a2f0")],
+                            ["KStore", cv.c.storeCache, Qt.alpha(Store.colOnPrimaryContainer, 0.55)]
+                        ]
+                        Row {
+                            required property var modelData
+                            visible: modelData[1] > 0
+                            spacing: 5
+                            Rectangle { width: 8; height: 8; radius: 4; color: parent.modelData[2]; anchors.verticalCenter: parent.verticalCenter }
+                            SText { text: parent.modelData[0] + " " + Store.fmtBytes(parent.modelData[1]); font.pixelSize: Store.sp(11); color: Store.colOnPrimaryContainer; opacity: 0.9 }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Stan błędu
+        Rectangle {
+            visible: Store.cleanupError !== ""
+            width: parent.width
+            height: 64
+            radius: Store.r(14)
+            color: Qt.alpha(Store.colErrorContainer, 0.72)
+            Row {
+                anchors { left: parent.left; leftMargin: 16; right: retryBtn.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 10
+                MIcon { text: "error"; size: 22; color: Store.colOnErrorContainer; anchors.verticalCenter: parent.verticalCenter }
+                SText { text: Store.cleanupError; color: Store.colOnErrorContainer; font.pixelSize: Store.sp(13); elide: Text.ElideRight; width: parent.width - 40 }
+            }
+            Btn { id: retryBtn; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } kind: "tonal"; icon: "refresh"; text: "Ponów"; onClicked: Store.loadCleanup() }
+        }
+
+        // Pasek potwierdzenia operacji usuwającej dane
+        Rectangle {
+            visible: cv.pendingKey !== ""
+            width: parent.width
+            height: 62
+            radius: Store.r(14)
+            color: Store.colErrorContainer
+            Row {
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                spacing: 10
+                MIcon { text: "warning"; size: 20; color: Store.colOnErrorContainer; anchors.verticalCenter: parent.verticalCenter }
+                SText { text: "Na pewno wykonać: " + cv.pendingLabel + "?"; color: Store.colOnErrorContainer; font.pixelSize: Store.sp(13); font.weight: Font.DemiBold }
+            }
+            Row {
+                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                spacing: 8
+                Btn { kind: "text"; text: "Anuluj"; onClicked: { cv.pendingKey = ""; cv.pendingLabel = ""; } }
+                Btn {
+                    kind: "filled"; icon: "delete_forever"; text: "Tak, wyczyść"
+                    onClicked: {
+                        const k = cv.pendingKey, l = cv.pendingLabel;
+                        cv.pendingKey = ""; cv.pendingLabel = "";
+                        Store.runCleanup(k, l);
+                    }
+                }
+            }
+        }
+
+        // Stan pusty (pierwsze ładowanie)
+        Column {
+            visible: Store.cleanupLoading && !cv.c
+            anchors.horizontalCenter: parent.horizontalCenter
+            topPadding: 30
+            spacing: 10
+            Spinner { anchors.horizontalCenter: parent.horizontalCenter; size: 32 }
+            SText { text: "Obliczam rozmiary pamięci podręcznych i kosza…"; color: Store.colSubtext; font.pixelSize: Store.sp(13) }
         }
 
         Repeater {
@@ -66,57 +211,93 @@ Flickable {
             Rectangle {
                 id: row
                 required property var modelData
-                required property int index
                 width: col.width
-                height: Math.max(84, txt.implicitHeight + 32)
-                radius: Store.r(22)
-                color: Store.colLayer2
-                opacity: 0
-                Component.onCompleted: appear.start()
-                SequentialAnimation { id: appear; PauseAnimation { duration: Store.dur(row.index * 50) }
-                    NumberAnimation { target: row; property: "opacity"; to: 1; duration: Store.dur(250) } }
+                height: Math.max(76, txt.implicitHeight + 28)
+                radius: Store.r(14)
+                color: Store.colCardBg
+                border.width: Store.glassBorders ? 1 : 0
+                border.color: Store.colCardBorder
+
                 Rectangle {
                     id: ic
-                    anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-                    width: 48; height: 48; radius: Store.r(16)
-                    color: row.modelData[7] ? Store.colSecondaryContainer : Store.colLayer3
-                    MIcon { anchors.centerIn: parent; text: row.modelData[1]; fill: 1; color: row.modelData[7] ? Store.colOnSecondaryContainer : Store.colSubtext }
+                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                    width: 44; height: 44; radius: Store.r(12)
+                    color: row.modelData.active ? Store.colSecondaryContainer : Store.colLayer3
+                    MIcon {
+                        anchors.centerIn: parent; text: row.modelData.icon; size: 22
+                        fill: row.modelData.active ? 1 : 0
+                        color: row.modelData.active ? Store.colOnSecondaryContainer : Store.colSubtext
+                    }
                 }
+
                 Column {
                     id: txt
-                    anchors { left: ic.right; leftMargin: 16; right: side.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                    spacing: 3
+                    anchors { left: ic.right; leftMargin: 14; right: side.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 2
                     Row {
-                        spacing: 8
-                        SText { text: row.modelData[2]; font.pixelSize: 16; font.weight: Font.DemiBold }
-                        MIcon { visible: row.modelData[6]; text: "admin_panel_settings"; size: 16; color: Store.colSubtext; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: 6
+                        SText { text: row.modelData.title; font.pixelSize: Store.sp(15); font.weight: Font.DemiBold }
+                        MIcon { visible: !!row.modelData.root; text: "admin_panel_settings"; size: 16; color: Store.colPrimary; anchors.verticalCenter: parent.verticalCenter }
                     }
-                    SText { width: parent.width; text: row.modelData[3]; color: Store.colSubtext; font.pixelSize: 13; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
+                    SText {
+                        width: parent.width; text: row.modelData.desc
+                        color: Store.colSubtext; font.pixelSize: Store.sp(12)
+                        wrapMode: Text.WordWrap; maximumLineCount: cv.orphansExpanded && row.modelData.expandable ? 10 : 2
+                        elide: Text.ElideRight
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !!row.modelData.expandable
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: cv.orphansExpanded = !cv.orphansExpanded
+                        }
+                    }
                 }
+
                 Row {
                     id: side
-                    anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
-                    spacing: 14
+                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    spacing: 10
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        SText { anchors.right: parent.right; visible: row.modelData[4] >= 0; text: Store.fmtBytes(row.modelData[4]); font.pixelSize: 17; font.weight: Font.Bold; color: row.modelData[7] ? Store.colPrimary : Store.colSubtext }
-                        SText { anchors.right: parent.right; visible: text !== ""; text: row.modelData[5]; font.pixelSize: 12; color: Store.colSubtext }
+                        SText {
+                            anchors.right: parent.right; visible: row.modelData.bytes >= 0
+                            text: Store.fmtBytes(row.modelData.bytes)
+                            font.pixelSize: Store.sp(16); font.weight: Font.Bold
+                            color: row.modelData.active ? Store.colPrimary : Store.colSubtext
+                        }
+                        SText {
+                            anchors.right: parent.right; visible: (row.modelData.meta ?? "") !== ""
+                            text: row.modelData.meta; font.pixelSize: Store.sp(11); color: Store.colSubtext
+                        }
                     }
                     Btn {
-                        anchors.verticalCenter: parent.verticalCenter
-                        kind: row.modelData[7] ? "filled" : "tonal"
-                        enabledState: row.modelData[7]
-                        icon: "mop"; text: "Wyczyść"
-                        busy: Store.taskFor({ source: "system", id: row.modelData[0] }) !== null
-                        onClicked: Store.runCleanup(row.modelData[0], row.modelData[2])
+                        visible: !!row.modelData.readOnly
+                        kind: "outlined"; icon: "content_copy"; text: "Kopiuj komendę"
+                        onClicked: Store.copyText("sudo journalctl --vacuum-size=200M")
+                    }
+                    Btn {
+                        visible: !!row.modelData.dualPacman
+                        kind: "outlined"; icon: "cleaning_services"; text: "Stare (-Sc)"
+                        enabledState: row.modelData.active
+                        busy: Store.taskFor({ source: "system", id: "pacman-cache-keep" }) !== null
+                        onClicked: cv.requestClean("pacman-cache-keep", "Pamięć podręczna pacmana (-Sc)", false)
+                    }
+                    Btn {
+                        visible: !row.modelData.readOnly
+                        kind: row.modelData.active ? "filled" : "tonal"
+                        enabledState: row.modelData.active
+                        icon: "mop"; text: row.modelData.dualPacman ? "Wszystko" : "Wyczyść"
+                        busy: Store.taskFor({ source: "system", id: row.modelData.dualPacman ? "pacman-cache" : row.modelData.key }) !== null
+                        onClicked: cv.requestClean(row.modelData.dualPacman ? "pacman-cache" : row.modelData.key, row.modelData.title, row.modelData.destructive)
                     }
                 }
             }
         }
+
         SText {
             width: parent.width
-            text: "Pozycje z tarczą wymagają hasła administratora (okno hasła KStore). Osierocone pakiety to zależności, których nie używa już żaden zainstalowany program."
-            color: Store.colSubtext; font.pixelSize: 12; wrapMode: Text.WordWrap
+            text: "Pozycje z ikoną tarczy wymagają hasła administratora (okno hasła KStore przez sudo -A). W razie problemów sprawdź log zadania w panelu Pobieranie (Ctrl+D)."
+            color: Store.colSubtext; font.pixelSize: Store.sp(12); wrapMode: Text.WordWrap
         }
     }
 }

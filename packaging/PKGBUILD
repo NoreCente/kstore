@@ -1,16 +1,15 @@
 # Lokalny pakiet KStore (budowany z katalogu nad packaging/).
 # Instalacja:   cd packaging && makepkg -si
 pkgname=kstore
-pkgver=7.2.1
+pkgver=7.3.0
 pkgrel=1
-pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell"
+pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go"
 arch=('x86_64' 'aarch64')
 url="https://github.com/RedPands2221/kstore"
 license=('MIT')
 depends=(
     'quickshell'
     'qt6-declarative'
-    'python'
     'libarchive'
     'polkit'
     'libnotify'
@@ -25,7 +24,7 @@ optdepends=(
     'yay: pakiety z AUR'
     'paru: pakiety z AUR (zamiast yay)'
     'wine: programy Windows (.exe, .msi)'
-    'zenity: okno wyboru pliku i hasła (SUDO_ASKPASS)'
+    'zenity: okno wyboru pliku i fallback hasła'
     'kdialog: okno hasła (zamiast zenity)'
     'matugen: własny kolor akcentu / tryb jasny-ciemny'
     'wl-clipboard: kopiowanie nazw i komend instalacji'
@@ -49,7 +48,6 @@ check() {
     local src="$startdir/.."
     cd "$src/backend"
     go test ./...
-    python3 -m py_compile "$src/kstore.py" "$src/iconfile.py"
 }
 
 package() {
@@ -58,8 +56,6 @@ package() {
     install -m644 "$src"/*.qml "$pkgdir/usr/share/$pkgname/"
     install -m755 \
         "$srcdir/kstore-backend" \
-        "$src/kstore.py" \
-        "$src/iconfile.py" \
         "$src/kstore.sh" \
         "$src/run-appimage.sh" \
         "$src/deb-install.sh" \

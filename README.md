@@ -53,6 +53,13 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.3.0
+
+- **100% backend w Go (zero zależności Python)**: wszystkie komendy (`catalog`, `collections`, `search`, `search-all`, `installed`, `updates`, `details`, `launch`, `cleanup-info`, `cleanup`, `theme`, `icons`, `backup-export`/`import`, `self-check`/`self-update`, `deb-build`, `rpm-build`, `wine`, `portable`, `appimage`, `github`, `cache-stats`, `clear-cache`, `diagnostics`) przeniesiono do statycznego pliku binarnego `kstore-backend`. Usunięto `kstore.py`, `iconfile.py` oraz wymóg pakietu `python`.
+- **Działanie w tle z animowaną ikoną (`BackgroundOrb.qml`)**: zamykanie okna chowa KStore do pływającej kapsuły Wayland (`orbit` / `pulse` / `breathe` / `static`) z kółkiem postępu, licznikiem aktualizacji, szybkim menu pod prawym kliknięciem i flagą `kstore --background`.
+- **Nowy front i poprawione odświeżanie**: odświeżone `TopBar.qml`, `SideBar.qml`, `HomeView.qml`, `Splash.qml`, `CleanupView.qml` (wykres podziału dysku, bezpieczne `-Sc` + pełne `-Scc`, potwierdzenie usuwania, rozwijane sieroty, dziennik systemd) oraz niezawodny polling `tasks.json`, znaczniki czasu odświeżania, `Ctrl+R` (wymuś wszystko), `Ctrl+H` (ukryj do tła) i okresowe auto-odświeżanie.
+- **Rozbudowane Ustawienia (8 zakładek)**: wyszukiwarka zakładek, podgląd na żywo animowanej ikony tła, menedżer pamięci podręcznej (`cache-stats`), skala czcionki, tempo animacji, szerokość paska bocznego, potwierdzenia usuwania, kopia zapasowa z ustawieniami oraz żywa diagnostyka backendu Go.
+
 ## Nowości w 7.2.1
 
 - Zaktualizowano przestarzałe opisy „okno polkit” w widokach **Porządki** (`CleanupView.qml`) i **Ustawienia** (`SettingsView.qml`) oraz komentarze/dokumentację w `kstore.py` i `deb-install.sh` na **okno hasła KStore** (`sudo -A` + `askpass.qml`).

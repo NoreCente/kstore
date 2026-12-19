@@ -1,6 +1,6 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
-// Stan sklepu KStore: ustawienia, motyw, dane z backendu (kstore.py) i kolejka operacji.
+// Stan sklepu KStore 7.3: ustawienia, motyw, dane z backendu Go (kstore-backend), kolejka i tryb w tle.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -8,14 +8,12 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "7.2.1"
+    readonly property string version: "7.3.0"
     readonly property string home: Quickshell.env("HOME")
-    // katalog programu (działa zarówno lokalnie, jak i z pakietu /usr/share/kstore)
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"
     readonly property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || home + "/.cache"
     readonly property string cacheDir: cacheHome + "/kstore"
-    readonly property string py: dir + "/kstore.py"
     readonly property string backend: dir + "/kstore-backend"
     readonly property string settingsPath: configHome + "/kstore/settings.json"
 
@@ -26,32 +24,49 @@ Singleton {
     property string density: "normal"           // compact | normal | comfortable
     property string cardSize: "medium"          // small | medium | large
     property bool followShellTransparency: true
-    property real transparency: 0.0             // 0..0.6 (gdy nie „jak w powłoce”)
+    property real transparency: 0.0             // 0..0.6
     property real roundingScale: 1.0
+    property real fontScale: 1.0                // 0.9..1.2 (7.3)
     property bool animations: true
+    property string animationSpeed: "normal"    // off | fast | normal | smooth (7.3)
+    property string accentStyle: "vivid"        // vivid | muted | outline (7.3)
     property var sources: ({ arch: true, aur: true, flatpak: true, appimage: true, github: true })
-    property string catalogSort: "recommended"  // recommended | az
+    property string catalogSort: "recommended"  // recommended | popular | az
     property var preferredSources: ["arch", "flatpak", "appimage", "aur", "github"]
     // układ
     property bool sidebarCollapsed: false
+    property string sidebarWidth: "normal"      // narrow | normal | wide (7.3)
+    property bool catalogShowCounts: true       // liczniki na pasku bocznym (7.3)
     property bool tabsCentered: true
     property bool showHero: true
-    property var homeShelves: ({})          // { klucz półki: false } = ukryta
-    // pobieranie i aktualizacje
+    property var homeShelves: ({})
+    property string defaultStartPage: "home"
+    property string defaultCatalogSource: ""    // 7.3
+    property bool rememberLastPage: false       // 7.3
+    property string lastPage: "home"            // 7.3
+    // pobieranie, odświeżanie i aktualizacje
     property bool desktopNotifications: true
     property bool checkUpdatesOnStart: true
-    property string autoUpdate: "off"          // off | start | 6h | 24h
-    property bool autoUpdateSystem: false      // także pacman/AUR (pyta o hasło)
+    property string autoUpdate: "off"           // off | start | 6h | 24h
+    property bool autoUpdateSystem: false
+    property int autoRefreshMinutes: 15         // 0 | 5 | 15 | 30 | 60 (7.3)
+    property bool updatesParallel: true         // (7.3)
+    // porządki i bezpieczeństwo (7.3)
+    property bool cleanupKeepCache: true        // pacman -Sc zamiast -Scc
+    property bool confirmDestructive: true      // potwierdzenie przed usuwaniem
+    // kopia zapasowa
+    property bool backupIncludeSettings: true   // (7.3)
     // Wine
     property bool wineSharedPrefix: false
     property int wineDpi: 96
+    // filtry i ulubione
     property bool hideInstalled: false
     property bool onlyVerified: false
     property var favorites: []
-    // wygląd rozszerzony (7.0 / 7.1)
-    property string bgStyle: "glass"           // tonal | glass | solid
-    property string tabStyle: "pill"           // pill | underline | soft
-    property string heroStyle: "banner"        // banner | compact
+    // wygląd rozszerzony (7.0 / 7.1 / 7.3)
+    property string bgStyle: "glass"            // tonal | glass | solid
+    property string tabStyle: "pill"            // pill | underline | soft
+    property string heroStyle: "banner"         // banner | compact
     property bool windowGradient: true
     property bool cardSourceTint: true
     property bool showSearchShortcut: true
@@ -59,11 +74,17 @@ Singleton {
     property bool glassBorders: true
     property bool accentGlow: true
     property bool showStatusBar: true
+    property bool showBackendBadge: true        // (7.3)
     property bool showCardVotes: true
     property bool showQuickActions: true
     property bool heroAutoPlay: true
-    property int heroInterval: 6               // sekundy (0 = wyłączone)
-    property string defaultStartPage: "home"
+    property int heroInterval: 6
+    // działanie w tle i animowana ikona (7.3)
+    property bool runInBackground: true
+    property string bgOrbMode: "hidden"         // hidden | always | off
+    property string bgOrbCorner: "bottom-right" // bottom-right | bottom-left | top-right | top-left
+    property string bgOrbAnim: "orbit"          // orbit | pulse | breathe | static
+    property string bgOrbSize: "normal"         // compact | normal
     // auto-aktualizacje samego KStore
     property bool selfAutoCheck: true
     property bool selfAutoUpdate: false
@@ -71,6 +92,8 @@ Singleton {
     property string whatsNewSeen: ""
 
     property bool settingsLoaded: false
+    property bool windowVisible: true
+    property bool orbMenuOpen: false
 
     readonly property var colorPresets: [
         ["violet", "Fiolet", "#6750a4"],
@@ -86,13 +109,20 @@ Singleton {
         set("accent", hex);
     }
 
-    readonly property var settingKeys: ["themeSource", "accent", "mode", "density", "cardSize",
-        "followShellTransparency", "transparency", "roundingScale", "animations", "sources", "catalogSort", "hideInstalled", "onlyVerified", "favorites", "preferredSources",
-        "sidebarCollapsed", "tabsCentered", "showHero", "homeShelves", "desktopNotifications", "checkUpdatesOnStart",
-        "autoUpdate", "autoUpdateSystem", "wineSharedPrefix", "wineDpi",
+    readonly property var settingKeys: [
+        "themeSource", "accent", "mode", "density", "cardSize",
+        "followShellTransparency", "transparency", "roundingScale", "fontScale", "animations", "animationSpeed", "accentStyle",
+        "sources", "catalogSort", "hideInstalled", "onlyVerified", "favorites", "preferredSources",
+        "sidebarCollapsed", "sidebarWidth", "catalogShowCounts", "tabsCentered", "showHero", "homeShelves",
+        "desktopNotifications", "checkUpdatesOnStart", "autoUpdate", "autoUpdateSystem", "autoRefreshMinutes", "updatesParallel",
+        "cleanupKeepCache", "confirmDestructive", "backupIncludeSettings",
+        "wineSharedPrefix", "wineDpi",
         "bgStyle", "tabStyle", "heroStyle", "windowGradient", "cardSourceTint", "showSearchShortcut", "showInstalledBadge",
-        "glassBorders", "accentGlow", "showStatusBar", "showCardVotes", "showQuickActions",
-        "heroAutoPlay", "heroInterval", "defaultStartPage", "selfAutoCheck", "selfAutoUpdate", "selfCheckHours", "whatsNewSeen"]
+        "glassBorders", "accentGlow", "showStatusBar", "showBackendBadge", "showCardVotes", "showQuickActions",
+        "heroAutoPlay", "heroInterval", "defaultStartPage", "defaultCatalogSource", "rememberLastPage", "lastPage",
+        "runInBackground", "bgOrbMode", "bgOrbCorner", "bgOrbAnim", "bgOrbSize",
+        "selfAutoCheck", "selfAutoUpdate", "selfCheckHours", "whatsNewSeen"
+    ]
 
     function resetSettings() {
         set("themeSource", "wallpaper");
@@ -103,7 +133,10 @@ Singleton {
         set("followShellTransparency", true);
         set("transparency", 0.0);
         set("roundingScale", 1.0);
+        set("fontScale", 1.0);
         set("animations", true);
+        set("animationSpeed", "normal");
+        set("accentStyle", "vivid");
         set("bgStyle", "glass");
         set("tabStyle", "pill");
         set("heroStyle", "banner");
@@ -114,14 +147,29 @@ Singleton {
         set("glassBorders", true);
         set("accentGlow", true);
         set("showStatusBar", true);
+        set("showBackendBadge", true);
         set("showCardVotes", true);
         set("showQuickActions", true);
         set("heroAutoPlay", true);
         set("heroInterval", 6);
         set("defaultStartPage", "home");
+        set("defaultCatalogSource", "");
+        set("rememberLastPage", false);
         set("sidebarCollapsed", false);
+        set("sidebarWidth", "normal");
+        set("catalogShowCounts", true);
         set("tabsCentered", true);
         set("showHero", true);
+        set("autoRefreshMinutes", 15);
+        set("updatesParallel", true);
+        set("cleanupKeepCache", true);
+        set("confirmDestructive", true);
+        set("backupIncludeSettings", true);
+        set("runInBackground", true);
+        set("bgOrbMode", "hidden");
+        set("bgOrbCorner", "bottom-right");
+        set("bgOrbAnim", "orbit");
+        set("bgOrbSize", "normal");
         set("selfAutoCheck", true);
         set("selfAutoUpdate", false);
         set("selfCheckHours", 6);
@@ -151,6 +199,30 @@ Singleton {
         refilterTimer.restart();
     }
 
+    // ------------------------------------------------------------ tryb w tle
+    function hideToBackground() {
+        orbMenuOpen = false;
+        windowVisible = false;
+    }
+    function showWindow() {
+        orbMenuOpen = false;
+        windowVisible = true;
+    }
+    function toggleWindow() {
+        if (windowVisible) hideToBackground();
+        else showWindow();
+    }
+    function quitApp() {
+        saveNow();
+        Qt.quit();
+    }
+    function saveNow() {
+        const o = {};
+        for (const k of s.settingKeys)
+            o[k] = s[k];
+        settingsFile.setText(JSON.stringify(o, null, 2) + "\n");
+    }
+
     FileView {
         id: settingsFile
         path: s.settingsPath
@@ -173,13 +245,8 @@ Singleton {
     }
     Timer {
         id: saveTimer
-        interval: 400
-        onTriggered: {
-            const o = {};
-            for (const k of s.settingKeys)
-                o[k] = s[k];
-            settingsFile.setText(JSON.stringify(o, null, 2) + "\n");
-        }
+        interval: 350
+        onTriggered: s.saveNow()
     }
 
     // ------------------------------------------------------------ motyw
@@ -201,7 +268,8 @@ Singleton {
             generated = ({});
             return;
         }
-        themeProc.command = ["python3", py, "theme", dark ? "dark" : "light",
+        themeProc.running = false;
+        themeProc.command = [backend, "theme", dark ? "dark" : "light",
             themeSource === "accent" ? accent : "wallpaper"];
         themeProc.running = true;
     }
@@ -254,68 +322,70 @@ Singleton {
     }
     readonly property real bgAlpha: 1 - (followShellTransparency ? shellTransparency : transparency)
 
-    // Kolory z płynnym przejściem przy zmianie tapety / motywu
-    property color colBackground: Qt.alpha(oled && useShellColors ? "#000000" : c("surface_container_low", dark ? "#1a1b21" : "#f4f3fa"), bgAlpha)
-    property color colLayer1: c("surface_container", dark ? "#1e1f25" : "#eeedf4")
-    property color colLayer2: c("surface_container_high", dark ? "#282a2f" : "#e9e7ef")
-    property color colLayer3: c("surface_container_highest", dark ? "#33353a" : "#e3e1e9")
-    property color colOnSurface: c("on_surface", dark ? "#e3e2e9" : "#1a1b21")
-    property color colOnSurfaceVariant: c("on_surface_variant", dark ? "#c5c6d0" : "#45464f")
-    property color colSubtext: c("outline", "#8f909a")
-    property color colOutlineVariant: c("outline_variant", "#45464f")
-    property color colPrimary: c("primary", "#b1c5ff")
-    property color colOnPrimary: c("on_primary", "#162e60")
-    property color colPrimaryContainer: c("primary_container", "#2f4578")
-    property color colOnPrimaryContainer: c("on_primary_container", "#dae2ff")
-    property color colSecondaryContainer: c("secondary_container", "#3f4759")
-    property color colOnSecondaryContainer: c("on_secondary_container", "#dce2f9")
-    property color colTertiaryContainer: c("tertiary_container", "#57395b")
-    property color colOnTertiaryContainer: c("on_tertiary_container", "#fdd7fb")
-    property color colErrorContainer: c("error_container", "#93000a")
-    property color colOnErrorContainer: c("on_error_container", "#ffdad6")
-    property color colError: c("error", "#ffb4ab")
-    Behavior on colBackground { ColorAnimation { duration: 400 } }
-    Behavior on colLayer1 { ColorAnimation { duration: 400 } }
-    Behavior on colLayer2 { ColorAnimation { duration: 400 } }
-    Behavior on colLayer3 { ColorAnimation { duration: 400 } }
-    Behavior on colOnSurface { ColorAnimation { duration: 400 } }
-    Behavior on colPrimary { ColorAnimation { duration: 400 } }
-    Behavior on colPrimaryContainer { ColorAnimation { duration: 400 } }
-    Behavior on colSecondaryContainer { ColorAnimation { duration: 400 } }
-    Behavior on colTertiaryContainer { ColorAnimation { duration: 400 } }
+    property color colBackground: Qt.alpha(oled && useShellColors ? "#000000" : c("surface_container_low", dark ? "#14161b" : "#f4f4f8"), bgAlpha)
+    property color colLayer1: c("surface_container", dark ? "#1b1d23" : "#ededf3")
+    property color colLayer2: c("surface_container_high", dark ? "#24272f" : "#e5e5ed")
+    property color colLayer3: c("surface_container_highest", dark ? "#2f323b" : "#dcdce6")
+    property color colOnSurface: c("on_surface", dark ? "#e7e8ee" : "#181920")
+    property color colOnSurfaceVariant: c("on_surface_variant", dark ? "#c2c5d0" : "#444650")
+    property color colSubtext: c("outline", dark ? "#9396a2" : "#5e616e")
+    property color colOutlineVariant: c("outline_variant", dark ? "#3f424d" : "#c7c9d4")
+    property color colPrimaryRaw: c("primary", "#8bb2ff")
+    property color colPrimary: accentStyle === "muted" ? mix(colPrimaryRaw, colOnSurface, 0.68) : colPrimaryRaw
+    property color colOnPrimary: c("on_primary", "#0f244f")
+    property color colPrimaryContainer: c("primary_container", "#243b6b")
+    property color colOnPrimaryContainer: c("on_primary_container", "#dae4ff")
+    property color colSecondaryContainer: c("secondary_container", "#333a4a")
+    property color colOnSecondaryContainer: c("on_secondary_container", "#dde4f7")
+    property color colTertiaryContainer: c("tertiary_container", "#4b3352")
+    property color colOnTertiaryContainer: c("on_tertiary_container", "#fbd9fc")
+    property color colErrorContainer: c("error_container", "#8c1d18")
+    property color colOnErrorContainer: c("on_error_container", "#ffdcd7")
+    property color colError: c("error", "#ff9b93")
+    Behavior on colBackground { ColorAnimation { duration: 350 } }
+    Behavior on colLayer1 { ColorAnimation { duration: 350 } }
+    Behavior on colLayer2 { ColorAnimation { duration: 350 } }
+    Behavior on colLayer3 { ColorAnimation { duration: 350 } }
+    Behavior on colOnSurface { ColorAnimation { duration: 350 } }
+    Behavior on colPrimary { ColorAnimation { duration: 350 } }
+    Behavior on colPrimaryContainer { ColorAnimation { duration: 350 } }
+    Behavior on colSecondaryContainer { ColorAnimation { duration: 350 } }
+    Behavior on colTertiaryContainer { ColorAnimation { duration: 350 } }
 
-    // Style powierzchni (glass / tonal / solid), obramowań i poświaty (7.0)
     readonly property color colPanelBg: bgStyle === "glass"
-        ? Qt.alpha(colLayer1, Math.min(0.94, Math.max(0.68, bgAlpha)))
-        : bgStyle === "solid" ? colLayer1 : Qt.alpha(colLayer1, Math.min(1, bgAlpha + 0.1))
+        ? Qt.alpha(colLayer1, Math.min(0.95, Math.max(0.72, bgAlpha)))
+        : bgStyle === "solid" ? colLayer1 : Qt.alpha(colLayer1, Math.min(1, bgAlpha + 0.08))
     readonly property color colPanelBorder: glassBorders
-        ? Qt.alpha(bgStyle === "glass" ? (dark ? "#ffffff" : colOnSurface) : colOutlineVariant, bgStyle === "glass" ? (dark ? 0.09 : 0.1) : 0.35)
+        ? Qt.alpha(bgStyle === "glass" ? (dark ? "#ffffff" : colOnSurface) : colOutlineVariant, bgStyle === "glass" ? (dark ? 0.08 : 0.1) : 0.42)
         : "transparent"
     readonly property color colCardBg: bgStyle === "glass"
-        ? Qt.alpha(colLayer2, dark ? 0.72 : 0.84) : colLayer2
+        ? Qt.alpha(colLayer2, dark ? 0.78 : 0.9) : colLayer2
     readonly property color colCardHover: bgStyle === "glass"
-        ? Qt.alpha(colLayer3, dark ? 0.88 : 0.96) : colLayer3
+        ? Qt.alpha(colLayer3, dark ? 0.92 : 0.98) : colLayer3
     readonly property color colCardBorder: glassBorders
-        ? Qt.alpha(dark ? "#ffffff" : colOnSurface, bgStyle === "glass" ? (dark ? 0.08 : 0.09) : 0.06)
+        ? Qt.alpha(dark ? "#ffffff" : colOnSurface, bgStyle === "glass" ? (dark ? 0.07 : 0.09) : 0.08)
         : "transparent"
-    readonly property color colAccentGlow: accentGlow ? Qt.alpha(colPrimary, dark ? 0.24 : 0.15) : "transparent"
+    readonly property color colAccentGlow: accentGlow ? Qt.alpha(colPrimary, dark ? 0.2 : 0.13) : "transparent"
 
     readonly property string fontMain: "Google Sans Flex"
     readonly property string fontIcons: "Material Symbols Rounded"
     function r(v) { return Math.round(v * roundingScale); }
-    readonly property var curveSpatial: [0.38, 1.21, 0.22, 1.00, 1, 1]
+    function sp(px) { return Math.max(9, Math.round(px * fontScale)); }
+    readonly property var curveSpatial: [0.38, 1.18, 0.22, 1.00, 1, 1]
     readonly property var curveDecel: [0.05, 0.7, 0.1, 1, 1, 1]
-    function dur(ms) { return animations ? ms : 0; }
+    readonly property real animFactor: !animations || animationSpeed === "off" ? 0
+        : animationSpeed === "fast" ? 0.55 : animationSpeed === "smooth" ? 1.35 : 1.0
+    function dur(ms) { return Math.round(ms * animFactor); }
 
-    readonly property real densityFactor: density === "compact" ? 0.82 : density === "comfortable" ? 1.22 : 1
+    readonly property real densityFactor: density === "compact" ? 0.84 : density === "comfortable" ? 1.18 : 1
     readonly property int gap: Math.round(12 * densityFactor)
-    readonly property int cardHeight: cardSize === "large" ? Math.round(214 * Math.min(densityFactor, 1.1))
-        : cardSize === "small" ? Math.round(64 * densityFactor) : Math.round(116 * densityFactor)
-    readonly property real minCardWidth: (cardSize === "large" ? 200 : cardSize === "small" ? 250 : 320) * densityFactor
+    readonly property int cardHeight: cardSize === "large" ? Math.round(216 * Math.min(densityFactor, 1.1))
+        : cardSize === "small" ? Math.round(64 * densityFactor) : Math.round(114 * densityFactor)
+    readonly property real minCardWidth: (cardSize === "large" ? 204 : cardSize === "small" ? 250 : 320) * densityFactor
+    readonly property int sidebarExpandedWidth: sidebarWidth === "narrow" ? 214 : sidebarWidth === "wide" ? 286 : 246
 
     // ------------------------------------------------------------ źródła
     readonly property var sourceOrder: ["flatpak", "arch", "appimage", "github", "aur"]
-    readonly property var pageOrderFiles: 0
     readonly property var sourceInfo: ({
         arch: { label: "Arch Linux", short: "Arch", icon: "inventory_2" },
         aur: { label: "AUR", short: "AUR", icon: "construction" },
@@ -338,24 +408,86 @@ Singleton {
             : src === "flatpak" ? colOnSecondaryContainer : src === "github" ? c("inverse_on_surface", "#2f3036") : colOnSurface;
     }
 
+    // ------------------------------------------------------------ świeżość danych i odświeżanie (7.3)
+    property var lastUpdated: ({})
+    property bool globalRefreshing: statusProc.running || catalogLoading || installedLoading || anyUpdatesLoading || cleanupLoading || collectionsLoading || gamesLoading
+    function markUpdated(key) {
+        const n = Object.assign({}, lastUpdated);
+        n[key] = Math.floor(Date.now() / 1000);
+        lastUpdated = n;
+    }
+    function fmtTime(ts) {
+        if (!ts) return "jeszcze nie";
+        const d = new Date(ts * 1000);
+        return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0");
+    }
+    function fmtAgo(ts) {
+        if (!ts) return "brak";
+        const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+        if (diff < 15) return "przed chwilą";
+        if (diff < 60) return diff + " s temu";
+        if (diff < 3600) return Math.floor(diff / 60) + " min temu";
+        return Math.floor(diff / 3600) + " h temu";
+    }
+    function refreshAll(force) {
+        const f = !!force;
+        refreshStatus();
+        loadCatalog(f);
+        loadCollections(f);
+        loadInstalled();
+        checkUpdates(undefined, f);
+        loadGames(f);
+        loadFeatured(f);
+        if (page === "cleanup" || cleanup !== null)
+            loadCleanup();
+        if (page === "settings") {
+            loadCacheStats();
+            loadDiagnostics();
+        }
+        if (f) toast("sync", "Odświeżam wszystkie dane", "Backend Go pobiera świeże informacje…", null);
+    }
+    Timer {
+        id: autoRefreshTimer
+        interval: Math.max(1, s.autoRefreshMinutes) * 60 * 1000
+        repeat: true
+        running: s.settingsLoaded && s.autoRefreshMinutes > 0
+        onTriggered: {
+            s.refreshStatus();
+            s.checkUpdates(undefined, false);
+            if (s.page === "cleanup") s.loadCleanup();
+            if (s.page === "installed" || s.page === "files") s.loadInstalled();
+        }
+    }
+
     // ------------------------------------------------------------ status systemu
-    property var status: ({ flatpak: true, yay: true, fuse2: true, pacmanLocked: false })
-    function refreshStatus() { statusProc.running = true; }
+    property var status: ({ flatpak: false, yay: false, fuse2: true, pacmanLocked: false, goBackend: true, backendVersion: version })
+    property bool statusLoading: false
+    function refreshStatus() {
+        if (statusProc.running) return;
+        statusLoading = true;
+        statusProc.running = true;
+    }
     Process {
         id: statusProc
-        command: ["python3", s.py, "status"]
+        command: [s.backend, "status"]
         stdout: StdioCollector {
-            onStreamFinished: { try { s.status = JSON.parse(text); } catch (e) {} }
+            onStreamFinished: {
+                s.statusLoading = false;
+                try {
+                    s.status = JSON.parse(text);
+                    s.markUpdated("status");
+                } catch (e) {}
+            }
         }
     }
 
     // ------------------------------------------------------------ nawigacja
-    property string page: "home"       // home | catalog | games | search | installed | updates | settings
-    property string catalogSource: ""  // "" = wszystkie źródła
+    property string page: "home"
+    property string catalogSource: ""
     property string backPage: "home"
     property string query: ""
-    property var details: null          // element otwarty w widoku szczegółów
-    property var lightbox: null         // { list: [adresy zrzutów], index }
+    property var details: null
+    property var lightbox: null
     onQueryChanged: {
         if (page === "search") {
             if (query.trim() === "")
@@ -366,7 +498,6 @@ Singleton {
             refilterTimer.restart();
         }
     }
-    // kierunek przejścia stron (zgodny z kolejnością zakładek)
     readonly property var pageOrder: ({ home: 0, catalog: 1, collections: 1.5, games: 2, search: 1, installed: 3, favorites: 3.2, files: 3.5, updates: 4, cleanup: 4.5, settings: 5 })
     property int pageDir: 1
     function go(p, src) {
@@ -375,27 +506,32 @@ Singleton {
         if (page === "search" && p !== "search")
             query = "";
         page = p;
+        if (rememberLastPage && p !== "search")
+            set("lastPage", p);
         if (p === "catalog") {
-            catalogSource = src ?? "";
+            catalogSource = src !== undefined ? src : defaultCatalogSource;
             category = "";
             refilterTimer.restart();
         }
         if (p === "collections" && collections.length === 0)
-            loadCollections();
-        if (p === "files")
+            loadCollections(false);
+        if (p === "files" || (p === "installed" && installed.length === 0))
             loadInstalled();
         if (p === "cleanup")
             loadCleanup();
-        if (p === "installed" && installed.length === 0)
-            loadInstalled();
         if (p === "updates" && !updatesChecked)
-            checkUpdates();
+            checkUpdates(undefined, false);
+        if (p === "settings") {
+            loadCacheStats();
+            loadDiagnostics();
+        }
     }
 
-    // ------------------------------------------------------------ katalog (wszystkie aplikacje)
+    // ------------------------------------------------------------ katalog
     property var catalog: []
     property var catalogView: []
     property var catalogErrors: ({})
+    property string catalogErrorText: ""
     property var categoryCounts: ({})
     property bool catalogLoading: false
     property string catalogStep: ""
@@ -409,26 +545,37 @@ Singleton {
         category = c;
         refilterTimer.restart();
     }
-    function loadCatalog() {
+    function loadCatalog(force) {
+        if (catalogProc.running && !force) return;
+        catalogProc.running = false;
         catalogLoading = true;
-        catalogStep = "Wczytuję katalog…";
+        catalogErrorText = "";
+        catalogStep = force ? "Odświeżam katalog w Go…" : "Wczytuję katalog w Go…";
+        catalogProc.command = force ? [backend, "catalog", "--refresh"] : [backend, "catalog"];
         catalogProc.running = true;
     }
     Process {
         id: catalogProc
-        command: ["python3", s.py, "catalog"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const j = JSON.parse(text);
-                    const items = j.items ?? [];
-                    for (const x of items)
-                        x._s = (x.name + " " + x.id + " " + x.summary).toLowerCase();
-                    s.catalog = items;
-                    s.apps = s.buildApps(items);
-                    s.catalogErrors = j.errors ?? {};
+                    if (j.error && !j.items) {
+                        s.catalogErrorText = j.error;
+                        s.catalogErrors = { all: j.error };
+                    } else {
+                        const items = j.items ?? [];
+                        for (const x of items)
+                            x._s = (x.name + " " + x.id + " " + x.summary).toLowerCase();
+                        s.catalog = items;
+                        s.apps = s.buildApps(items);
+                        s.catalogErrors = j.errors ?? {};
+                        s.catalogErrorText = "";
+                        s.markUpdated("catalog");
+                    }
                 } catch (e) {
-                    s.catalogErrors = { all: "Nie udało się wczytać katalogu" };
+                    s.catalogErrorText = "Nie udało się odczytać katalogu z backendu Go";
+                    s.catalogErrors = { all: s.catalogErrorText };
                 }
                 s.catalogLoading = false;
                 s.refilter();
@@ -440,11 +587,10 @@ Singleton {
     }
     Timer {
         id: refilterTimer
-        interval: 120
+        interval: 100
         onTriggered: s.refilter()
     }
-    // ---- scalanie tej samej aplikacji z różnych źródeł w jedną kartę ----
-    // Klucz: identyfikator AppStream (Flathub ↔ Arch) albo znormalizowana nazwa.
+
     property var apps: []
     readonly property var srcWeight: ({ flatpak: 1, arch: 1.5, appimage: 2.5, github: 6, aur: 3 })
     function norm(n) { return (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
@@ -495,7 +641,6 @@ Singleton {
             const idKey = x.source === "flatpak" ? x.id.toLowerCase() : (x.appid ? x.appid.toLowerCase() : "");
             const nk = norm(x.name);
             let g = (idKey && byId[idKey]) || (nk.length >= 3 ? byName[nk] : undefined);
-            // nie łącz dwóch wariantów z tego samego źródła (np. dwa różne pakiety AUR)
             if (g && g.some(v => v.source === x.source)) g = undefined;
             if (!g) { g = []; groups.push(g); }
             g.push(x);
@@ -506,13 +651,11 @@ Singleton {
     }
     property var sourceCounts: ({})
     property var catCounts: ({})
-    // wersja grupy widoczna na stronie konkretnego źródła
     function groupAs(g, src) {
         const v = g.variants.find(x => x.source === src);
         return v ? Object.assign({}, g, v, { variants: g.variants, name: v.name || g.name,
             icon: v.icon || g.icon, summary: v.summary || g.summary, cats: g.cats, rank: (v.rank ?? 0) }) : null;
     }
-
     function refilter() {
         const q = page === "catalog" ? query.trim().toLowerCase() : "";
         const src = catalogSource;
@@ -526,17 +669,12 @@ Singleton {
             } else if (!g0.variants.some(v => sources[v.source])) {
                 continue;
             }
-            if (q && !g._s.includes(q))
-                continue;
-            if (hideInstalled && g.variants.some(v => isInstalled(v)))
-                continue;
-            if (onlyVerified && !g.variants.some(v => v.verified))
-                continue;
-            for (const c of g.cats)
-                counts[c] = (counts[c] ?? 0) + 1;
+            if (q && !g._s.includes(q)) continue;
+            if (hideInstalled && g.variants.some(v => isInstalled(v))) continue;
+            if (onlyVerified && !g.variants.some(v => v.verified)) continue;
+            for (const c of g.cats) counts[c] = (counts[c] ?? 0) + 1;
             counts[""] = (counts[""] ?? 0) + 1;
-            if (category && !g.cats.includes(category))
-                continue;
+            if (category && !g.cats.includes(category)) continue;
             out.push(g);
         }
         if (catalogSort === "az") {
@@ -549,8 +687,7 @@ Singleton {
                     const an = a.name.toLowerCase(), bn = b.name.toLowerCase();
                     const sa = an === q ? 0 : an.startsWith(q) ? 1 : an.includes(q) ? 2 : 3;
                     const sb = bn === q ? 0 : bn.startsWith(q) ? 1 : bn.includes(q) ? 2 : 3;
-                    if (sa !== sb)
-                        return sa - sb;
+                    if (sa !== sb) return sa - sb;
                 }
                 return a.rank - b.rank;
             });
@@ -558,8 +695,6 @@ Singleton {
         categoryCounts = counts;
         catalogView = out;
     }
-
-    // półki na stronie głównej (najpopularniejsze z kategorii)
     function shelf(cat, n, src) {
         const out = [];
         const list = apps.filter(g => (!cat || g.cats.includes(cat)) && (src ? g.variants.some(v => v.source === src) : g.variants.some(v => sources[v.source])));
@@ -570,7 +705,6 @@ Singleton {
         }
         return out;
     }
-    // podpowiedzi pod wyszukiwarką
     function suggest(q, n) {
         q = q.trim().toLowerCase();
         if (q.length < 2) return [];
@@ -584,14 +718,14 @@ Singleton {
         return hits.slice(0, n ?? 6);
     }
 
-    // ------------------------------------------------------------ wyszukiwanie
+    // ------------------------------------------------------------ wyszukiwanie (Go równolegle!)
     property var results: ({ arch: [], aur: [], flatpak: [], appimage: [], github: [] })
     property var searching: ({})
     property var searchErrors: ({})
     property int searchSerial: 0
     Timer {
         id: searchTimer
-        interval: 350
+        interval: 300
         onTriggered: s.runSearch()
     }
     function setKey(obj, k, v) {
@@ -603,8 +737,7 @@ Singleton {
         const q = query.trim();
         searchSerial++;
         if (q === "") {
-            if (page === "search")
-                page = backPage;
+            if (page === "search") page = backPage;
             return;
         }
         if (page !== "search") {
@@ -616,23 +749,23 @@ Singleton {
             p.running = false;
             if (!sources[src]) {
                 results = setKey(results, src, []);
+                searching = setKey(searching, src, false);
                 continue;
             }
             p.serial = searchSerial;
-            p.command = ["python3", py, "search", src, q];
+            p.command = [backend, "search", src, q];
             searching = setKey(searching, src, true);
             p.running = true;
         }
     }
     readonly property var searchProcs: ({ arch: spArch, aur: spAur, flatpak: spFlatpak, appimage: spAppimage, github: spGithub })
     function onSearchDone(src, serial, text) {
-        if (serial !== searchSerial)
-            return;
+        if (serial !== searchSerial) return;
         let list = [];
         let err = "";
         try {
             list = JSON.parse(text);
-            if (list.length === 1 && list[0].error) {
+            if (Array.isArray(list) && list.length === 1 && list[0].error) {
                 err = list[0].error;
                 list = [];
             }
@@ -643,31 +776,11 @@ Singleton {
         searchErrors = setKey(searchErrors, src, err);
         searching = setKey(searching, src, false);
     }
-    Process {
-        id: spGithub
-        property int serial: 0
-        stdout: StdioCollector { onStreamFinished: s.onSearchDone("github", spGithub.serial, text) }
-    }
-    Process {
-        id: spArch
-        property int serial: 0
-        stdout: StdioCollector { onStreamFinished: s.onSearchDone("arch", spArch.serial, text) }
-    }
-    Process {
-        id: spAur
-        property int serial: 0
-        stdout: StdioCollector { onStreamFinished: s.onSearchDone("aur", spAur.serial, text) }
-    }
-    Process {
-        id: spFlatpak
-        property int serial: 0
-        stdout: StdioCollector { onStreamFinished: s.onSearchDone("flatpak", spFlatpak.serial, text) }
-    }
-    Process {
-        id: spAppimage
-        property int serial: 0
-        stdout: StdioCollector { onStreamFinished: s.onSearchDone("appimage", spAppimage.serial, text) }
-    }
+    Process { id: spGithub; property int serial: 0; stdout: StdioCollector { onStreamFinished: s.onSearchDone("github", spGithub.serial, text) } }
+    Process { id: spArch; property int serial: 0; stdout: StdioCollector { onStreamFinished: s.onSearchDone("arch", spArch.serial, text) } }
+    Process { id: spAur; property int serial: 0; stdout: StdioCollector { onStreamFinished: s.onSearchDone("aur", spAur.serial, text) } }
+    Process { id: spFlatpak; property int serial: 0; stdout: StdioCollector { onStreamFinished: s.onSearchDone("flatpak", spFlatpak.serial, text) } }
+    Process { id: spAppimage; property int serial: 0; stdout: StdioCollector { onStreamFinished: s.onSearchDone("appimage", spAppimage.serial, text) } }
 
     // ------------------------------------------------------------ zainstalowane
     property var installed: []
@@ -675,22 +788,33 @@ Singleton {
     property var localDebs: []
     property var localFiles: []
     property bool installedLoading: false
+    property string installedError: ""
     function loadInstalled() {
+        if (installedProc.running) return;
         installedLoading = true;
+        installedError = "";
         installedProc.running = true;
     }
     Process {
         id: installedProc
-        command: ["python3", s.py, "installed"]
+        command: [s.backend, "installed"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const j = JSON.parse(text);
-                    s.installed = j.items ?? [];
-                    s.localAppImages = j.local ?? [];
-                    s.localDebs = j.debs ?? [];
-                    s.localFiles = j.files ?? [];
-                } catch (e) {}
+                    if (j.error) {
+                        s.installedError = j.error;
+                    } else {
+                        s.installed = j.items ?? [];
+                        s.localAppImages = j.local ?? [];
+                        s.localDebs = j.debs ?? [];
+                        s.localFiles = j.files ?? [];
+                        s.installedError = "";
+                        s.markUpdated("installed");
+                    }
+                } catch (e) {
+                    s.installedError = "Nie udało się odczytać listy zainstalowanych aplikacji";
+                }
                 s.installedLoading = false;
             }
         }
@@ -703,20 +827,52 @@ Singleton {
     property bool updatesChecked: false
     readonly property int updateCount: sourceOrder.reduce((n, k) => n + (sources[k] ? (updates[k]?.length ?? 0) : 0), 0)
     readonly property bool anyUpdatesLoading: sourceOrder.some(k => updatesLoading[k])
-    function checkUpdates(only) {
+    function checkUpdates(only, force) {
         updatesChecked = true;
+        if (!only && updatesParallel && !force) {
+            if (upAllProc.running) return;
+            for (const src of sourceOrder) {
+                if (sources[src] && !(src === "flatpak" && !status.flatpak))
+                    updatesLoading = setKey(updatesLoading, src, true);
+                else
+                    updates = setKey(updates, src, []);
+            }
+            upAllProc.command = [backend, "updates", "all"];
+            upAllProc.running = true;
+            return;
+        }
         for (const src of sourceOrder) {
-            if (only && only !== src)
-                continue;
+            if (only && only !== src) continue;
             if (!sources[src] || (src === "flatpak" && !status.flatpak)) {
                 updates = setKey(updates, src, []);
                 continue;
             }
             const p = updateProcs[src];
-            if (p.running)
-                continue;
+            if (p.running) continue;
+            p.command = force ? [backend, "updates", src, "--refresh"] : [backend, "updates", src];
             updatesLoading = setKey(updatesLoading, src, true);
             p.running = true;
+        }
+    }
+    Process {
+        id: upAllProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const j = JSON.parse(text);
+                    const up = j.updates ?? {};
+                    const er = j.errors ?? {};
+                    for (const src of s.sourceOrder) {
+                        if (s.sources[src] && !(src === "flatpak" && !s.status.flatpak)) {
+                            s.updates = s.setKey(s.updates, src, up[src] ?? []);
+                            s.updateErrors = s.setKey(s.updateErrors, src, er[src] ?? "");
+                        }
+                    }
+                    s.markUpdated("updates");
+                } catch (e) {}
+                for (const src of s.sourceOrder)
+                    s.updatesLoading = s.setKey(s.updatesLoading, src, false);
+            }
         }
     }
     readonly property var updateProcs: ({ arch: upArch, aur: upAur, flatpak: upFlatpak, appimage: upAppimage, github: upGithub })
@@ -725,40 +881,20 @@ Singleton {
             const j = JSON.parse(text);
             updates = setKey(updates, src, j.items ?? []);
             updateErrors = setKey(updateErrors, src, j.error ?? "");
+            markUpdated("updates");
         } catch (e) {}
         updatesLoading = setKey(updatesLoading, src, false);
     }
-    Process {
-        id: upGithub
-        command: ["python3", s.py, "updates", "github"]
-        stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("github", text) }
-    }
-    Process {
-        id: upArch
-        command: ["python3", s.py, "updates", "arch"]
-        stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("arch", text) }
-    }
-    Process {
-        id: upAur
-        command: ["python3", s.py, "updates", "aur"]
-        stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("aur", text) }
-    }
-    Process {
-        id: upFlatpak
-        command: ["python3", s.py, "updates", "flatpak"]
-        stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("flatpak", text) }
-    }
-    Process {
-        id: upAppimage
-        command: ["python3", s.py, "updates", "appimage"]
-        stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("appimage", text) }
-    }
+    Process { id: upGithub; stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("github", text) } }
+    Process { id: upArch; stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("arch", text) } }
+    Process { id: upAur; stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("aur", text) } }
+    Process { id: upFlatpak; stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("flatpak", text) } }
+    Process { id: upAppimage; stdout: StdioCollector { onStreamFinished: s.onUpdatesDone("appimage", text) } }
 
     // ------------------------------------------------------------ szczegóły
     property var detailsData: null
     property bool detailsLoading: false
     function openDetails(it) {
-        // dołącz inne źródła tej samej aplikacji, jeśli element przyszedł bez nich (np. z wyszukiwania)
         if (!it.variants) {
             const g = apps.find(a => a.variants.some(v => v.source === it.source && v.id === it.id));
             if (g) it = Object.assign({}, it, { variants: g.variants, cats: it.cats ?? g.cats });
@@ -768,7 +904,7 @@ Singleton {
         detailsData = null;
         detailsLoading = true;
         detailsProc.running = false;
-        detailsProc.command = ["python3", py, "details", it.source, it.id];
+        detailsProc.command = [backend, "details", it.source, it.id];
         detailsProc.running = true;
     }
     Process {
@@ -780,19 +916,15 @@ Singleton {
             }
         }
     }
-
     function launch(it) {
-        Quickshell.execDetached(["python3", py, "launch", it.source, it.id]);
+        Quickshell.execDetached([backend, "launch", it.source, it.id]);
     }
     function openUrl(u) {
         if (u)
             Qt.openUrlExternally(u.startsWith("http") || u.startsWith("file:") ? u : "https://" + u);
     }
 
-
-    // ------------------------------------------------------------ kolejka operacji
-    // Zadania wykonuje niezależny proces (kstore-backend worker) – zamknięcie okna nie przerywa
-    // pobierania. Stan czytamy z ~/.cache/kstore/tasks.json (odświeżany na żywo).
+    // ------------------------------------------------------------ kolejka operacji (niezawodny watch + poll!)
     property var tasks: []
     readonly property var activeTasks: tasks.filter(t => t.status === "queued" || t.status === "running")
     readonly property var current: tasks.find(t => t.status === "running") ?? null
@@ -802,6 +934,7 @@ Singleton {
     property bool downloadsOpen: false
     property var toasts: []
     property int toastSerial: 0
+    property int taskPollBoost: 0
 
     FileView {
         id: tasksFile
@@ -811,6 +944,17 @@ Singleton {
         onFileChanged: reload()
         onLoaded: s.onTasks(text())
         onLoadFailed: s.tasks = []
+    }
+    // Dodatkowy lekki polling podczas aktywnych zadań chroni przed utratą zdarzeń inotify po rename()
+    Timer {
+        id: tasksPoll
+        interval: 450
+        repeat: true
+        running: s.activeTasks.length > 0 || s.taskPollBoost > 0
+        onTriggered: {
+            if (s.taskPollBoost > 0) s.taskPollBoost--;
+            tasksFile.reload();
+        }
     }
     function onTasks(txt) {
         let list = [];
@@ -843,37 +987,37 @@ Singleton {
 
     function commandFor(action, it) {
         const id = it.id;
-        if (it.source === "system" && action === "cleanup") return ["python3", py, "cleanup", id];
+        if (it.source === "system" && action === "cleanup") return [backend, "cleanup", id];
         switch (it.source + "/" + action) {
-        case "arch/install": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", id];
+        case "arch/install": return [backend, "pacman", "-S", "--needed", "--noconfirm", id];
         case "arch/remove":
-        case "aur/remove": return ["python3", py, "pacman", "-Rns", "--noconfirm", id];
+        case "aur/remove": return [backend, "pacman", "-Rns", "--noconfirm", id];
         case "aur/install":
-        case "aur/update": return ["python3", py, "yay", "-S", "--needed", id];
-        case "flatpak/install": return ["python3", py, "flatpak-install", id];
+        case "aur/update": return [backend, "yay", "-S", "--needed", id];
+        case "flatpak/install": return [backend, "flatpak-install", id];
         case "flatpak/remove": return ["flatpak", "uninstall", "-y", "--noninteractive",
             it.installation === "system" ? "--system" : "--user", id];
         case "flatpak/update": return ["flatpak", "update", "-y", "--noninteractive",
             it.installation === "system" ? "--system" : "--user", id];
         case "flatpak/updateall": return ["flatpak", "update", "-y", "--noninteractive"];
-        case "appimage/install": return ["python3", py, "appimage-install", id];
-        case "appimage/update": return ["python3", py, "appimage-update", id];
-        case "appimage/remove": return ["python3", py, "appimage-remove", id];
-        case "github/install": return ["python3", py, "gh-install", id];
-        case "github/asset": return ["python3", py, "gh-install", id, it.asset];
-        case "github/update": return ["python3", py, "gh-update", id];
-        case "github/remove": return ["python3", py, "remove-entry", "github:" + id];
+        case "appimage/install": return [backend, "appimage-install", id];
+        case "appimage/update": return [backend, "appimage-update", id];
+        case "appimage/remove": return [backend, "appimage-remove", id];
+        case "github/install": return [backend, "gh-install", id];
+        case "github/asset": return [backend, "gh-install", id, it.asset];
+        case "github/update": return [backend, "gh-update", id];
+        case "github/remove": return [backend, "remove-entry", "github:" + id];
         case "wine/remove":
-        case "portable/remove": return ["python3", py, "remove-entry", id];
-        case "file/install": return ["python3", py, "file-install", id];
-        case "system/wineextras": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", "wine-mono", "wine-gecko", "winetricks"];
-        case "appimage-local/install": return ["python3", py, "appimage-add", id];
+        case "portable/remove": return [backend, "remove-entry", id];
+        case "file/install": return [backend, "file-install", id];
+        case "system/wineextras": return [backend, "pacman", "-S", "--needed", "--noconfirm", "wine-mono", "wine-gecko", "winetricks"];
+        case "appimage-local/install": return [backend, "appimage-add", id];
         case "deb/install": return ["sh", dir + "/deb-install.sh", id];
         case "github/deb": return ["sh", dir + "/deb-install.sh", "github:" + id];
-        case "system/update": return status.yay ? ["python3", py, "yay", "-Syu"] : ["python3", py, "pacman", "-Syu", "--noconfirm"];
-        case "system/flatpak": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", "flatpak"];
-        case "system/fuse2": return ["python3", py, "pacman", "-S", "--needed", "--noconfirm", "fuse2"];
-        case "kstore/selfupdate": return ["python3", py, "self-update"];
+        case "system/update": return status.yay ? [backend, "yay", "-Syu"] : [backend, "pacman", "-Syu", "--noconfirm"];
+        case "system/flatpak": return [backend, "pacman", "-S", "--needed", "--noconfirm", "flatpak"];
+        case "system/fuse2": return [backend, "pacman", "-S", "--needed", "--noconfirm", "fuse2"];
+        case "kstore/selfupdate": return [backend, "self-update"];
         }
         return null;
     }
@@ -881,24 +1025,23 @@ Singleton {
         updateall: "Aktualizacja", flatpak: "Instalacja", fuse2: "Instalacja", selfupdate: "Aktualizacja KStore" })
 
     function enqueue(action, it) {
-        if (taskFor(it))
-            return;
+        if (taskFor(it)) return;
         const cmd = commandFor(action, it);
-        if (!cmd)
-            return;
+        if (!cmd) return;
         const slim = { source: it.source, id: it.id, name: it.name, icon: it.icon ?? "", installation: it.installation ?? "" };
+        const isRootCmd = cmd.includes("pacman") || (cmd.includes("cleanup") && (idIsRoot(it.id)));
         const t = { key: key(it), label: (actionLabels[action] ?? action) + ": " + it.name, action: action,
-            item: slim, cmd: cmd,
-            root: cmd[2] === "pacman" || (cmd[2] === "cleanup" && (cmd[3] === "orphans" || cmd[3] === "pacman-cache")) };
-        // natychmiastowa informacja w UI, zanim worker zapisze stan
+            item: slim, cmd: cmd, root: isRootCmd };
         tasks = tasks.concat([Object.assign({ id: "pending-" + Date.now(), status: "queued", progress: -1, line: "Dodano do kolejki" }, t)]);
+        taskPollBoost = 25;
         Quickshell.execDetached([backend, "enqueue", JSON.stringify(t)]);
-        toast(action === "remove" ? "delete" : "download", t.label, cmd.includes("pacman") || cmd.includes("yay") || cmd[0] === "sh" ? "Dodano do kolejki – może pojawić się okno z hasłem" : "Dodano do pobierania", null);
+        toast(action === "remove" ? "delete" : "download", t.label, isRootCmd || cmd.includes("yay") || cmd[0] === "sh" ? "Dodano do kolejki (okno hasła KStore)" : "Dodano do pobierania", null);
     }
-    function cancel(t) { Quickshell.execDetached([backend, "cancel", t.id]); }
-    function retry(t) { Quickshell.execDetached([backend, "retry", t.id]); }
-    function cancelQueued() { Quickshell.execDetached([backend, "cancel-queued"]); }
-    function clearFinished() { Quickshell.execDetached([backend, "clear"]); }
+    function idIsRoot(id) { return id === "orphans" || id === "pacman-cache" || id === "pacman-cache-keep"; }
+    function cancel(t) { taskPollBoost = 10; Quickshell.execDetached([backend, "cancel", t.id]); }
+    function retry(t) { taskPollBoost = 20; Quickshell.execDetached([backend, "retry", t.id]); }
+    function cancelQueued() { taskPollBoost = 10; Quickshell.execDetached([backend, "cancel-queued"]); }
+    function clearFinished() { taskPollBoost = 6; Quickshell.execDetached([backend, "clear"]); }
     function updateAll(src) {
         if (src === "flatpak")
             enqueue("updateall", { source: "flatpak", id: "*", name: "wszystkie Flatpaki" });
@@ -920,7 +1063,7 @@ Singleton {
         if (t.status === "done" && t.action === "selfupdate") {
             selfUpdatedNeedsRestart = true;
             if (selfUpdate) selfUpdate = Object.assign({}, selfUpdate, { hasUpdate: false });
-            toast("rocket_launch", "Zaktualizowano KStore!", "Uruchom ponownie w Ustawieniach lub kliknij ikonę restartu", null);
+            toast("rocket_launch", "Zaktualizowano KStore!", "Kliknij Restart, aby uruchomić nową wersję", null);
             return;
         }
         toast(t.status === "done" ? "check_circle" : t.status === "cancelled" ? "block" : "error",
@@ -934,21 +1077,22 @@ Singleton {
             runSearch();
         loadInstalled();
         if (updatesChecked)
-            checkUpdates(src === "system" ? undefined : (src === "appimage-local" ? "appimage" : src));
+            checkUpdates(src === "system" ? undefined : (src === "appimage-local" ? "appimage" : src), false);
         if (details && key(details) === t.key)
             openDetails(details);
-        if (page === "cleanup")
+        if (t.action === "cleanup" || page === "cleanup")
             loadCleanup();
+        if (page === "settings")
+            loadCacheStats();
     }
 
-    // powiadomienia w oknie (dymki na dole)
     function toast(icon, title, body, openItem, error) {
         const tt = { id: ++toastSerial, icon: icon, title: title, body: body ?? "", item: openItem, error: !!error };
         toasts = toasts.concat([tt]).slice(-4);
     }
     function dismissToast(id) { toasts = toasts.filter(x => x.id !== id); }
 
-    // ------------------------------------------------------------ wyniki wyszukiwania scalone w jedną listę
+    // ------------------------------------------------------------ wyniki wyszukiwania
     readonly property bool anySearching: sourceOrder.some(k => searching[k])
     readonly property var searchMerged: {
         const all = [];
@@ -971,7 +1115,7 @@ Singleton {
         return out;
     }
 
-    // ------------------------------------------------------------ menu kontekstowe karty
+    // ------------------------------------------------------------ menu kontekstowe, schowek, ulubione
     property var menuItem: null
     property real menuX: 0
     property real menuY: 0
@@ -994,8 +1138,7 @@ Singleton {
     }
     function isFavorite(it) {
         if (!it) return false;
-        const k = key(it);
-        return (favorites ?? []).includes(k);
+        return (favorites ?? []).includes(key(it));
     }
     function toggleFavorite(it) {
         if (!it) return;
@@ -1024,17 +1167,29 @@ Singleton {
     // ------------------------------------------------------------ zestawy startowe
     property var collections: []
     property bool collectionsLoading: false
-    function loadCollections() {
+    property string collectionsError: ""
+    function loadCollections(force) {
         collectionsLoading = true;
+        collectionsError = "";
         collectionsProc.running = false;
+        collectionsProc.command = force ? [backend, "collections", "--refresh"] : [backend, "collections"];
         collectionsProc.running = true;
     }
     Process {
         id: collectionsProc
-        command: ["python3", s.py, "collections"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try { s.collections = JSON.parse(text); } catch (e) { s.collections = []; }
+                try {
+                    const j = JSON.parse(text);
+                    if (Array.isArray(j)) {
+                        s.collections = j;
+                        s.markUpdated("collections");
+                    } else {
+                        s.collectionsError = j.error ?? "Błąd odpowiedzi";
+                    }
+                } catch (e) {
+                    s.collectionsError = "Nie udało się wczytać zestawów";
+                }
                 s.collectionsLoading = false;
             }
         }
@@ -1060,12 +1215,23 @@ Singleton {
     function exportBackup() {
         backupLoading = true;
         backupExportProc.running = false;
+        backupExportProc.command = backupIncludeSettings ? [backend, "backup-export", "", "with-settings"] : [backend, "backup-export"];
         backupExportProc.running = true;
     }
     function importBackup() {
         backupLoading = true;
         backupImportProc.running = false;
         backupImportProc.running = true;
+    }
+    function applyBackupSettings() {
+        const bs = backupInfo?.settings;
+        if (!bs) return;
+        for (const k of settingKeys)
+            if (bs[k] !== undefined)
+                s[k] = (k === "sources") ? Object.assign({}, s.sources, bs[k]) : bs[k];
+        updateTheme();
+        saveNow();
+        toast("tune", "Przywrócono ustawienia KStore", "Zapisano ustawienia z kopii zapasowej", null);
     }
     function installBackupMissing() {
         const miss = backupInfo?.missing ?? [];
@@ -1080,7 +1246,6 @@ Singleton {
     }
     Process {
         id: backupExportProc
-        command: ["python3", s.py, "backup-export"]
         stdout: StdioCollector {
             onStreamFinished: {
                 s.backupLoading = false;
@@ -1100,7 +1265,7 @@ Singleton {
     }
     Process {
         id: backupImportProc
-        command: ["python3", s.py, "backup-import"]
+        command: [s.backend, "backup-import"]
         stdout: StdioCollector {
             onStreamFinished: {
                 s.backupLoading = false;
@@ -1124,18 +1289,101 @@ Singleton {
     // ------------------------------------------------------------ porządki
     property var cleanup: null
     property bool cleanupLoading: false
-    function loadCleanup() { if (!cleanupProc.running) { cleanupLoading = true; cleanupProc.running = true; } }
+    property string cleanupError: ""
+    function loadCleanup() {
+        if (cleanupProc.running) return;
+        cleanupLoading = true;
+        cleanupError = "";
+        cleanupProc.running = true;
+    }
     Process {
         id: cleanupProc
-        command: ["python3", s.py, "cleanup-info"]
+        command: [s.backend, "cleanup-info"]
         stdout: StdioCollector {
-            onStreamFinished: { try { s.cleanup = JSON.parse(text); } catch (e) {} s.cleanupLoading = false; }
+            onStreamFinished: {
+                try {
+                    const j = JSON.parse(text);
+                    if (j.error) {
+                        s.cleanupError = j.error;
+                    } else {
+                        s.cleanup = j;
+                        s.cleanupError = "";
+                        s.markUpdated("cleanup");
+                    }
+                } catch (e) {
+                    s.cleanupError = "Nie udało się obliczyć rozmiaru danych do czyszczenia";
+                }
+                s.cleanupLoading = false;
+            }
         }
     }
     function runCleanup(what, label) { enqueue("cleanup", { source: "system", id: what, name: label }); }
     function fmtBytes(b) {
         b = b ?? 0;
-        return b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : b >= 1048576 ? Math.round(b / 1048576) + " MB" : Math.round(b / 1024) + " KB";
+        return b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB"
+            : b >= 1048576 ? Math.round(b / 1048576) + " MB"
+            : Math.max(0, Math.round(b / 1024)) + " KB";
+    }
+
+    // ------------------------------------------------------------ cache stats & diagnostyka (7.3)
+    property var cacheStats: null
+    property bool cacheStatsLoading: false
+    function loadCacheStats() {
+        if (cacheStatsProc.running) return;
+        cacheStatsLoading = true;
+        cacheStatsProc.running = true;
+    }
+    Process {
+        id: cacheStatsProc
+        command: [s.backend, "cache-stats"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.cacheStatsLoading = false;
+                try { s.cacheStats = JSON.parse(text); } catch (e) {}
+            }
+        }
+    }
+    function clearCacheScope(scope) {
+        clearCacheProc.scope = scope;
+        clearCacheProc.command = [backend, "clear-cache", scope];
+        clearCacheProc.running = false;
+        clearCacheProc.running = true;
+    }
+    Process {
+        id: clearCacheProc
+        property string scope: "all"
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.loadCacheStats();
+                if (clearCacheProc.scope === "all" || clearCacheProc.scope === "catalog") {
+                    s.catalog = []; s.apps = []; s.catalogView = [];
+                    s.loadCatalog(true);
+                }
+                if (clearCacheProc.scope === "all" || clearCacheProc.scope === "games")
+                    s.loadGames(true);
+                if (clearCacheProc.scope === "tasks")
+                    tasksFile.reload();
+                s.toast("delete_sweep", "Wyczyszczono pamięć podręczną", "Zakres: " + clearCacheProc.scope, null);
+            }
+        }
+    }
+
+    property var diagnostics: null
+    property bool diagnosticsLoading: false
+    function loadDiagnostics() {
+        if (diagProc.running) return;
+        diagnosticsLoading = true;
+        diagProc.running = true;
+    }
+    Process {
+        id: diagProc
+        command: [s.backend, "diagnostics"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.diagnosticsLoading = false;
+                try { s.diagnostics = JSON.parse(text); } catch (e) {}
+            }
+        }
     }
 
     // ------------------------------------------------------------ pliki i GitHub
@@ -1151,12 +1399,11 @@ Singleton {
     function pickFile() { if (!pickProc.running) pickProc.running = true; }
     Process {
         id: pickProc
-        command: ["python3", s.py, "pick-file"]
+        command: [s.backend, "pick-file"]
         stdout: StdioCollector {
             onStreamFinished: { try { const j = JSON.parse(text); if (j.path) s.installFile(j.path); } catch (e) {} }
         }
     }
-    // podgląd wydania GitHub: { repo, tag, name, description, avatar, assets: [...] }
     property var ghInfo: null
     property string ghError: ""
     property bool ghLoading: false
@@ -1166,7 +1413,8 @@ Singleton {
         ghLoading = true;
         ghError = "";
         ghInfo = null;
-        ghProc.command = ["python3", py, "gh-assets", repo];
+        ghProc.running = false;
+        ghProc.command = [backend, "gh-assets", repo];
         ghProc.running = true;
     }
     Process {
@@ -1218,22 +1466,29 @@ Singleton {
     // ------------------------------------------------------------ gry i polecane
     property var games: ({})
     property bool gamesLoading: false
-    function loadGames() {
-        if (gamesLoading) return;
+    property string gamesError: ""
+    function loadGames(force) {
+        if (gamesProc.running && !force) return;
+        gamesProc.running = false;
         gamesLoading = true;
+        gamesError = "";
+        gamesProc.command = force ? [backend, "games", "--refresh"] : [backend, "games"];
         gamesProc.running = true;
     }
     Process {
         id: gamesProc
-        command: ["python3", s.py, "games"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try { s.games = JSON.parse(text); } catch (e) {}
+                try {
+                    s.games = JSON.parse(text);
+                    s.markUpdated("games");
+                } catch (e) {
+                    s.gamesError = "Nie udało się pobrać ofert gier";
+                }
                 s.gamesLoading = false;
             }
         }
     }
-    // launchery gier: [id katalogu Flathub, nazwa, opis]
     readonly property var launchers: [
         ["com.valvesoftware.Steam", "Steam", "Największy sklep z grami, Proton uruchamia gry z Windows"],
         ["com.heroicgameslauncher.hgl", "Heroic", "Epic Games, GOG i Amazon Prime Gaming na Linuksie"],
@@ -1248,9 +1503,13 @@ Singleton {
     }
 
     property var featured: []
+    function loadFeatured(force) {
+        featuredProc.running = false;
+        featuredProc.command = force ? [backend, "featured", "--refresh"] : [backend, "featured"];
+        featuredProc.running = true;
+    }
     Process {
         id: featuredProc
-        command: ["python3", s.py, "featured"]
         stdout: StdioCollector {
             onStreamFinished: { try { s.featured = JSON.parse(text); } catch (e) {} }
         }
@@ -1263,12 +1522,10 @@ Singleton {
     // ------------------------------------------------------------ ekran startowy
     property bool ready: false
     property bool minSplashDone: false
-    Timer { interval: 650; running: true; onTriggered: s.minSplashDone = true }
+    Timer { interval: 550; running: true; onTriggered: s.minSplashDone = true }
     readonly property bool showSplash: !(ready && minSplashDone)
     onCatalogLoadingChanged: if (!catalogLoading) ready = true
 
-    // przenoszenie okna przeciąganiem (przez Hyprland). offX/offY = przesunięcie kursora
-    // względem punktu chwycenia; po przesunięciu okna kursor wraca do tego punktu.
     Process { id: moveProc }
     function dragWindow(offX, offY) {
         if (!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || moveProc.running || (Math.abs(offX) < 1 && Math.abs(offY) < 1))
@@ -1278,7 +1535,7 @@ Singleton {
         moveProc.running = true;
     }
 
-    // ------------------------------------------------------------ auto-aktualizacje samego KStore
+    // ------------------------------------------------------------ auto-aktualizacje KStore
     property var selfUpdate: ({ ok: false, current: version, latest: version, hasUpdate: false, notes: "", htmlUrl: "https://github.com/RedPands2221/kstore/releases" })
     property bool selfChecking: false
     property bool selfUpdatedNeedsRestart: false
@@ -1295,13 +1552,14 @@ Singleton {
         enqueue("selfupdate", it);
     }
     function restartApp() {
+        saveNow();
         Quickshell.execDetached(["sh", "-c", "sleep 0.35; if command -v kstore >/dev/null 2>&1; then exec kstore; else exec quickshell -p \"$1/shell.qml\"; fi", "sh", dir]);
         Qt.quit();
     }
     Process {
         id: selfCheckProc
         property bool manual: false
-        command: ["python3", s.py, "self-check", s.version]
+        command: [s.backend, "self-check", s.version]
         stdout: StdioCollector {
             onStreamFinished: {
                 s.selfChecking = false;
@@ -1311,7 +1569,7 @@ Singleton {
                     if (j.hasUpdate) {
                         if (!s.selfNotifiedOnce || selfCheckProc.manual) {
                             s.selfNotifiedOnce = true;
-                            s.toast("system_update", "Dostępny KStore " + j.latest, s.selfAutoUpdate ? "Rozpoczynam automatyczną aktualizację…" : "Kliknij „Nowa wersja” na górnym pasku", null);
+                            s.toast("system_update", "Dostępny KStore " + j.latest, s.selfAutoUpdate ? "Rozpoczynam automatyczną aktualizację…" : "Kliknij przycisk aktualizacji", null);
                         }
                         if (s.selfAutoUpdate && !s.selfUpdatedNeedsRestart)
                             s.installSelfUpdate();
@@ -1334,27 +1592,26 @@ Singleton {
     }
 
     Timer {
-        id: startupUpdates; interval: 4000
+        id: startupUpdates; interval: 3200
         onTriggered: {
             if (s.autoUpdate !== "off") s.autoPending = true;
             if (s.checkUpdatesOnStart || s.autoUpdate !== "off") s.checkUpdates();
             if (s.selfAutoCheck) s.checkSelfUpdate(false);
         }
     }
-    function clearCache() {
-        Quickshell.execDetached(["sh", "-c", 'cd "$1" 2>/dev/null && rm -f cat-*.json featured.json games-*.json flathub-*.json appimage-feed*.json arch-popularity.json', "sh", s.cacheDir]);
-        catalog = []; apps = []; catalogView = [];
-        cacheReload.start();
-    }
-    Timer { id: cacheReload; interval: 600; onTriggered: { s.loadCatalog(); s.loadGames(); } }
+    function clearCache() { clearCacheScope("all"); }
+
     Component.onCompleted: {
+        if (Quickshell.env("KSTORE_START_HIDDEN") === "1")
+            windowVisible = false;
         refreshStatus();
-        loadCatalog();
-        loadCollections();
+        loadCatalog(false);
+        loadCollections(false);
+        loadFeatured(false);
+        loadGames(false);
         startupUpdates.start();
-        featuredProc.running = true;
-        loadGames();
-        if (defaultStartPage && defaultStartPage !== "home")
-            go(defaultStartPage);
+        const start = rememberLastPage && lastPage ? lastPage : defaultStartPage;
+        if (start && start !== "home")
+            go(start);
     }
 }

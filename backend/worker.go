@@ -88,7 +88,7 @@ func rootStop() {
 	}
 }
 
-// pacmanArgs wyciąga argumenty pacmana z polecenia z QML (python3 kstore.py pacman … / cleanup).
+// pacmanArgs wyciąga argumenty pacmana z polecenia z QML (kstore-backend pacman … / cleanup, także legacy python3).
 func pacmanArgs(cmd []string) []string {
 	for i, c := range cmd {
 		if c == "pacman" {
@@ -98,6 +98,8 @@ func pacmanArgs(cmd []string) []string {
 			switch cmd[i+1] {
 			case "pacman-cache":
 				return []string{"-Scc", "--noconfirm"}
+			case "pacman-cache-keep":
+				return []string{"-Sc", "--noconfirm"}
 			case "orphans":
 				out, _ := exec.Command("pacman", "-Qdtq").Output()
 				o := strings.Fields(string(out))
@@ -292,7 +294,7 @@ func finish(t Task, id string, code int, lines []string) {
 	case cancelled:
 		st, msg = "cancelled", "Anulowano"
 	case code == 0:
-		if m, ok := map[string]string{"install": "Zainstalowano", "remove": "Usunięto", "update": "Zaktualizowano", "updateall": "Zaktualizowano"}[fmt.Sprint(t["action"])]; ok {
+		if m, ok := map[string]string{"install": "Zainstalowano", "remove": "Usunięto", "update": "Zaktualizowano", "updateall": "Zaktualizowano", "cleanup": "Wyczyszczono"}[fmt.Sprint(t["action"])]; ok {
 			msg = m
 		}
 	default:
@@ -316,13 +318,25 @@ func finish(t Task, id string, code int, lines []string) {
 		lines = lines[len(lines)-15:]
 	}
 	taskUpdate(id, map[string]any{"status": st, "finished": now(), "progress": p, "line": trunc(msg, 300), "log": lines})
-	if _, err := exec.LookPath("notify-send"); err == nil {
-		urg := "normal"
-		if st != "done" {
-			urg = "critical"
+	if notificationsEnabled() {
+		if _, err := exec.LookPath("notify-send"); err == nil {
+			urg := "normal"
+			if st != "done" {
+				urg = "critical"
+			}
+			exec.Command("notify-send", "-a", "KStore", "-u", urg, fmt.Sprint(t["label"]), msg).Run()
 		}
-		exec.Command("notify-send", "-a", "KStore", "-u", urg, fmt.Sprint(t["label"]), msg).Run()
 	}
+}
+
+func notificationsEnabled() bool {
+	st := settingsLoad()
+	if v, ok := st["desktopNotifications"]; ok {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return true
 }
 
 func trunc(s string, n int) string {

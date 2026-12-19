@@ -1,16 +1,15 @@
 # Maintainer: RedPands2221 <RedPands2221@users.noreply.github.com>
 # Skrypt ../publish.sh automatycznie podmienia sha256sums na sumę archiwum taga v$pkgver i generuje .SRCINFO.
 pkgname=kstore
-pkgver=7.2.1
+pkgver=7.3.0
 pkgrel=1
-pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell"
+pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go"
 arch=('x86_64' 'aarch64')
 url="https://github.com/RedPands2221/kstore"
 license=('MIT')
 depends=(
     'quickshell'
     'qt6-declarative'
-    'python'
     'libarchive'
     'polkit'
     'libnotify'
@@ -25,7 +24,7 @@ optdepends=(
     'yay: pakiety z AUR'
     'paru: pakiety z AUR (zamiast yay)'
     'wine: programy Windows (.exe, .msi)'
-    'zenity: okno wyboru pliku i hasła (SUDO_ASKPASS)'
+    'zenity: okno wyboru pliku i fallback hasła'
     'kdialog: okno hasła (zamiast zenity)'
     'matugen: własny kolor akcentu / tryb jasny-ciemny'
     'wl-clipboard: kopiowanie nazw i komend instalacji'
@@ -38,7 +37,7 @@ provides=('appstore-quickshell')
 conflicts=('appstore-quickshell' 'kstore-git')
 options=('!strip' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('b674fb649eea45afe238443d08ed684a370ac0dc90315cb4f024a2271c656d4f')
+sha256sums=('SKIP')
 
 build() {
     export CGO_ENABLED=0
@@ -49,7 +48,6 @@ build() {
 check() {
     cd "$srcdir/$pkgname-$pkgver/backend"
     go test ./...
-    python3 -m py_compile "$srcdir/$pkgname-$pkgver/kstore.py" "$srcdir/$pkgname-$pkgver/iconfile.py"
 }
 
 package() {
@@ -58,8 +56,6 @@ package() {
     install -m644 "$src"/*.qml "$pkgdir/usr/share/$pkgname/"
     install -m755 \
         "$srcdir/kstore-backend" \
-        "$src/kstore.py" \
-        "$src/iconfile.py" \
         "$src/kstore.sh" \
         "$src/run-appimage.sh" \
         "$src/deb-install.sh" \

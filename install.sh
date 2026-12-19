@@ -70,19 +70,11 @@ main() {
     if [ "$MODE" = "prebuilt" ]; then
         printf 'Sprawdzam najnowsze wydanie %s (%s)…\n' "$REPO" "$ARCH"
         META=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null || true)
-        PKG_URL=$(printf '%s' "$META" | python3 -c '
-import json, sys
-arch = sys.argv[1]
-try:
-    data = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-for a in data.get("assets", []):
-    name = a.get("name", "")
-    if name.startswith("kstore-") and name.endswith(f"-{arch}.pkg.tar.zst"):
-        print(a.get("browser_download_url", ""))
-        break
-' "$ARCH" 2>/dev/null || true)
+        if command -v jq >/dev/null 2>&1; then
+            PKG_URL=$(printf '%s' "$META" | jq -r --arg arch "$ARCH" '.assets[]? | select(.name | startswith("kstore-") and endswith("-" + $arch + ".pkg.tar.zst")) | .browser_download_url' 2>/dev/null | head -n 1 || true)
+        else
+            PKG_URL=$(printf '%s' "$META" | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*kstore-[^"]*-'"$ARCH"'\.pkg\.tar\.zst"' 2>/dev/null | head -n 1 | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//;s/"$//' || true)
+        fi
         SHA_URL=""
         if [ -n "$PKG_URL" ]; then
             SHA_URL="${PKG_URL}.sha256"

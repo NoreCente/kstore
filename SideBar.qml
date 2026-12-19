@@ -1,39 +1,40 @@
-// Pasek boczny: źródła i kategorie z licznikami, biblioteka, stan pobierania.
-// Zwijany do samych ikon (przycisk u góry albo Ctrl+B).
+// Pasek boczny KStore 7.3: pogrupowana nawigacja, wyraźny znacznik aktywnej pozycji, opcjonalne liczniki.
 import QtQuick
 import QtQuick.Controls
 
 Rectangle {
     id: sb
     readonly property bool collapsed: Store.sidebarCollapsed
-    width: collapsed ? 76 : 244
-    Behavior on width { NumberAnimation { duration: Store.dur(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
-    radius: Store.r(26)
+    width: collapsed ? 72 : Store.sidebarExpandedWidth
+    Behavior on width { NumberAnimation { duration: Store.dur(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
+    radius: Store.r(20)
     color: Store.colPanelBg
     border.width: Store.glassBorders ? 1 : 0
     border.color: Store.colPanelBorder
     clip: true
 
     function fmt(n) { return (n ?? 0).toLocaleString(Qt.locale("pl_PL"), "f", 0); }
+    function cntVal(n) { return Store.catalogShowCounts ? n : undefined; }
 
-    // pozycja: [typ, klucz, ikona, etykieta, licznik]
     readonly property var sections: [
         { title: "Źródła", items: [
-            ["src", "", "apps", "Wszystkie", Store.sourceCounts[""]],
-            ["src", "flatpak", "package_2", "Flathub", Store.sourceCounts.flatpak],
-            ["src", "arch", "inventory_2", "Arch Linux", Store.sourceCounts.arch],
-            ["src", "appimage", "rocket_launch", "AppImage", Store.sourceCounts.appimage],
-            ["src", "github", "code_blocks", "GitHub", Store.sourceCounts.github],
-            ["src", "aur", "construction", "AUR", Store.sourceCounts.aur]] },
-        { title: "Kategorie", items: Store.categories.slice(1).map(c => ["cat", c[0], c[2], c[1], Store.catCounts[c[0]]]) },
+            ["src", "", "apps", "Wszystkie", cntVal(Store.sourceCounts[""])],
+            ["src", "flatpak", "package_2", "Flathub", cntVal(Store.sourceCounts.flatpak)],
+            ["src", "arch", "inventory_2", "Arch Linux", cntVal(Store.sourceCounts.arch)],
+            ["src", "appimage", "rocket_launch", "AppImage", cntVal(Store.sourceCounts.appimage)],
+            ["src", "github", "code_blocks", "GitHub", cntVal(Store.sourceCounts.github)],
+            ["src", "aur", "construction", "AUR", cntVal(Store.sourceCounts.aur)]] },
+        { title: "Kategorie", items: Store.categories.slice(1).map(c => ["cat", c[0], c[2], c[1], cntVal(Store.catCounts[c[0]])]) },
         { title: "Biblioteka", items: [
-            ["page", "collections", "inventory_2", "Zestawy", Store.collections.length || undefined],
-            ["page", "favorites", "favorite", "Ulubione", Store.favoriteItems.length || undefined],
-            ["page", "installed", "apps", "Zainstalowane", Store.installed.length || undefined],
+            ["page", "collections", "inventory_2", "Zestawy", cntVal(Store.collections.length || undefined)],
+            ["page", "favorites", "favorite", "Ulubione", cntVal(Store.favoriteItems.length || undefined)],
+            ["page", "installed", "apps", "Zainstalowane", cntVal(Store.installed.length || undefined)],
             ["page", "updates", "system_update_alt", "Aktualizacje", Store.updateCount || undefined],
-            ["page", "files", "upload_file", "Z pliku / GitHuba", Store.localFiles.length || undefined],
+            ["page", "files", "upload_file", "Z pliku / GitHuba", cntVal(Store.localFiles.length || undefined)]] },
+        { title: "System", items: [
             ["page", "cleanup", "mop", "Porządki", undefined],
-            ["dl", "", "download", "Pobieranie", Store.activeTasks.length || undefined]] }]
+            ["dl", "", "download", "Pobieranie", Store.activeTasks.length || undefined],
+            ["page", "settings", "settings", "Ustawienia", undefined]] }]
 
     function isActive(e) {
         if (Store.details) return false;
@@ -50,30 +51,31 @@ Rectangle {
         else if (e[0] === "dl") Store.downloadsOpen = !Store.downloadsOpen;
     }
 
-    // zwijanie
     Item {
         id: head
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 54
+        height: 48
         SText {
-            anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
-            text: "Menu"
-            font.pixelSize: 13; font.weight: Font.Bold
+            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+            text: "Nawigacja"
+            font.pixelSize: Store.sp(12); font.weight: Font.Bold
             color: Store.colSubtext
             opacity: sb.collapsed ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: Store.dur(200) } }
+            Behavior on opacity { NumberAnimation { duration: Store.dur(180) } }
         }
         Rectangle {
-            anchors { right: parent.right; rightMargin: sb.collapsed ? 16 : 12; verticalCenter: parent.verticalCenter }
-            width: 44; height: 36; radius: 18
+            anchors { right: parent.right; rightMargin: sb.collapsed ? 14 : 10; verticalCenter: parent.verticalCenter }
+            width: 44; height: 34; radius: Store.r(10)
             color: cma.containsMouse ? Store.colLayer3 : "transparent"
             MIcon {
                 anchors.centerIn: parent
                 text: sb.collapsed ? "left_panel_open" : "left_panel_close"
+                size: 19
                 color: Store.colOnSurfaceVariant
             }
             MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: Store.set("sidebarCollapsed", !Store.sidebarCollapsed) }
+            ToolTip.visible: cma.containsMouse; ToolTip.text: sb.collapsed ? "Rozwiń (Ctrl+B)" : "Zwiń (Ctrl+B)"; ToolTip.delay: 350
         }
     }
 
@@ -87,8 +89,8 @@ Rectangle {
 
         Column {
             id: col
-            x: 10
-            width: fl.width - 20
+            x: 8
+            width: fl.width - 16
             spacing: 2
             Repeater {
                 model: sb.sections
@@ -98,23 +100,21 @@ Rectangle {
                     required property int index
                     width: col.width
                     spacing: 2
-                    Item { // nagłówek sekcji / separator
+                    Item {
                         width: parent.width
-                        height: sec.index === 0 ? (sb.collapsed ? 0 : 24) : (sb.collapsed ? 14 : 34)
-                        Behavior on height { NumberAnimation { duration: Store.dur(300) } }
+                        height: sec.index === 0 ? (sb.collapsed ? 4 : 20) : (sb.collapsed ? 12 : 30)
                         Rectangle {
                             visible: sb.collapsed && sec.index > 0
                             anchors.centerIn: parent
-                            width: 30; height: 1
+                            width: 28; height: 1
                             color: Store.colOutlineVariant
                         }
                         SText {
                             anchors { left: parent.left; leftMargin: 12; bottom: parent.bottom; bottomMargin: 4 }
-                            text: sec.modelData.title.toUpperCase()
-                            font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1
+                            text: sec.modelData.title
+                            font.pixelSize: Store.sp(11); font.weight: Font.Bold
                             color: Store.colPrimary
-                            opacity: sb.collapsed ? 0 : 1
-                            Behavior on opacity { NumberAnimation { duration: Store.dur(200) } }
+                            opacity: sb.collapsed ? 0 : 0.9
                         }
                     }
                     Repeater {
@@ -124,49 +124,46 @@ Rectangle {
                             required property var modelData
                             readonly property bool active: sb.isActive(modelData)
                             width: sec.width
-                            height: 40
-                            radius: 20
-                            color: active ? Store.colSecondaryContainer : ema.containsMouse ? Qt.alpha(Store.colOnSurface, 0.07) : "transparent"
-                            Behavior on color { ColorAnimation { duration: Store.dur(180) } }
-                            // Aktywny pionowy znacznik
+                            height: 36
+                            radius: Store.r(10)
+                            color: active ? Store.colSecondaryContainer : ema.containsMouse ? Qt.alpha(Store.colOnSurface, 0.06) : "transparent"
+                            Behavior on color { ColorAnimation { duration: Store.dur(140) } }
                             Rectangle {
-                                visible: entry.active && !sb.collapsed
-                                anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-                                width: 3; height: 18; radius: 1.5
+                                visible: entry.active
+                                anchors { left: parent.left; leftMargin: 3; verticalCenter: parent.verticalCenter }
+                                width: 3; height: 16; radius: 1.5
                                 color: Store.colPrimary
                             }
                             MIcon {
                                 id: eic
-                                x: sb.collapsed ? (entry.width - width) / 2 : 14
-                                Behavior on x { NumberAnimation { duration: Store.dur(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
+                                x: sb.collapsed ? (entry.width - width) / 2 : 12
+                                Behavior on x { NumberAnimation { duration: Store.dur(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: entry.modelData[2]
-                                size: 20
+                                size: 19
                                 fill: entry.active ? 1 : 0
                                 color: entry.active ? Store.colOnSecondaryContainer : Store.colOnSurfaceVariant
                             }
                             SText {
-                                anchors { left: eic.right; leftMargin: 12; right: cnt.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                anchors { left: eic.right; leftMargin: 10; right: cnt.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                                 text: entry.modelData[3]
-                                font.pixelSize: 13
+                                font.pixelSize: Store.sp(13)
                                 font.weight: entry.active ? Font.DemiBold : Font.Medium
                                 color: entry.active ? Store.colOnSecondaryContainer : Store.colOnSurface
                                 elide: Text.ElideRight
                                 opacity: sb.collapsed ? 0 : 1
-                                Behavior on opacity { NumberAnimation { duration: Store.dur(180) } }
                             }
                             Rectangle {
                                 id: cnt
-                                readonly property bool alert: entry.modelData[0] === "page" && entry.modelData[1] === "updates" || entry.modelData[0] === "dl"
+                                readonly property bool alert: (entry.modelData[0] === "page" && entry.modelData[1] === "updates") || entry.modelData[0] === "dl"
                                 visible: entry.modelData[4] !== undefined && entry.modelData[4] !== 0
-                                x: sb.collapsed ? entry.width - width - 4 : entry.width - width - 10
+                                x: sb.collapsed ? entry.width - width - 3 : entry.width - width - 8
                                 y: sb.collapsed ? 2 : (entry.height - height) / 2
-                                width: Math.max(22, ct.implicitWidth + 12)
-                                height: sb.collapsed ? 16 : 22
-                                radius: height / 2
-                                color: alert ? Store.colPrimary : entry.active ? Qt.alpha(Store.colOnSecondaryContainer, 0.15) : Store.colLayer2
+                                width: Math.max(20, ct.implicitWidth + 10)
+                                height: sb.collapsed ? 15 : 20
+                                radius: Store.r(8)
+                                color: alert ? Store.colPrimary : entry.active ? Qt.alpha(Store.colOnSecondaryContainer, 0.14) : Store.colLayer2
                                 opacity: sb.collapsed && !alert ? 0 : 1
-                                Behavior on opacity { NumberAnimation { duration: Store.dur(180) } }
                                 SText {
                                     id: ct
                                     anchors.centerIn: parent
@@ -185,7 +182,7 @@ Rectangle {
                             }
                             ToolTip.visible: sb.collapsed && ema.containsMouse
                             ToolTip.text: entry.modelData[3]
-                            ToolTip.delay: 300
+                            ToolTip.delay: 250
                         }
                     }
                 }
@@ -193,20 +190,19 @@ Rectangle {
         }
     }
 
-    // mini-karta bieżącego pobierania
     Rectangle {
         id: dlCard
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
         readonly property bool shown: Store.current !== null
-        height: shown ? (sb.collapsed ? 56 : 74) : 0
-        Behavior on height { NumberAnimation { duration: Store.dur(350); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
-        radius: Store.r(20)
+        height: shown ? (sb.collapsed ? 52 : 68) : 0
+        Behavior on height { NumberAnimation { duration: Store.dur(280); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
+        radius: Store.r(14)
         color: Store.colPrimaryContainer
         clip: true
         CircularProgress {
             id: dcp
-            width: 36; height: 36
-            x: sb.collapsed ? (dlCard.width - width) / 2 : 12
+            width: 34; height: 34
+            x: sb.collapsed ? (dlCard.width - width) / 2 : 10
             anchors.verticalCenter: parent.verticalCenter
             value: Store.progress
             color: Store.colOnPrimaryContainer
@@ -215,11 +211,11 @@ Rectangle {
         Column {
             visible: !sb.collapsed
             anchors { left: dcp.right; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            SText { width: parent.width; text: Store.current?.label ?? ""; font.pixelSize: 12; font.weight: Font.DemiBold; color: Store.colOnPrimaryContainer; elide: Text.ElideRight }
+            SText { width: parent.width; text: Store.current?.label ?? ""; font.pixelSize: Store.sp(12); font.weight: Font.DemiBold; color: Store.colOnPrimaryContainer; elide: Text.ElideRight }
             SText {
                 width: parent.width
                 text: (Store.progress >= 0 ? Math.round(Store.progress * 100) + "%" : "…") + ((Store.current?.speed ?? "") ? " · " + Store.current.speed : "")
-                font.pixelSize: 11; color: Store.colOnPrimaryContainer; opacity: 0.8
+                font.pixelSize: Store.sp(11); color: Store.colOnPrimaryContainer; opacity: 0.85
             }
         }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Store.downloadsOpen = true }

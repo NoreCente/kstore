@@ -1,16 +1,15 @@
 # Maintainer: RedPands2221 <RedPands2221@users.noreply.github.com>
 # Wariant VCS (z gałęzi main):   yay -S kstore-git
 pkgname=kstore-git
-pkgver=7.2.1.r0
+pkgver=7.3.0.r0
 pkgrel=1
-pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell (git)"
+pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go (git)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/RedPands2221/kstore"
 license=('MIT')
 depends=(
     'quickshell'
     'qt6-declarative'
-    'python'
     'libarchive'
     'polkit'
     'libnotify'
@@ -25,7 +24,7 @@ optdepends=(
     'yay: pakiety z AUR'
     'paru: pakiety z AUR (zamiast yay)'
     'wine: programy Windows (.exe, .msi)'
-    'zenity: okno wyboru pliku i hasła (SUDO_ASKPASS)'
+    'zenity: okno wyboru pliku i fallback hasła'
     'kdialog: okno hasła (zamiast zenity)'
     'matugen: własny kolor akcentu / tryb jasny-ciemny'
     'wl-clipboard: kopiowanie nazw i komend instalacji'
@@ -42,7 +41,9 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "$srcdir/$pkgname"
-    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    local base
+    base=$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)
+    printf "%s.r%s.g%s" "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
 build() {
@@ -54,7 +55,6 @@ build() {
 check() {
     cd "$srcdir/$pkgname/backend"
     go test ./...
-    python3 -m py_compile "$srcdir/$pkgname/kstore.py" "$srcdir/$pkgname/iconfile.py"
 }
 
 package() {
@@ -63,8 +63,6 @@ package() {
     install -m644 "$src"/*.qml "$pkgdir/usr/share/kstore/"
     install -m755 \
         "$srcdir/kstore-backend" \
-        "$src/kstore.py" \
-        "$src/iconfile.py" \
         "$src/kstore.sh" \
         "$src/run-appimage.sh" \
         "$src/deb-install.sh" \
@@ -72,7 +70,7 @@ package() {
         "$src/iconfile.sh" \
         "$pkgdir/usr/share/kstore/"
     install -d "$pkgdir/usr/bin"
-    ln -s /usr/share/kstore/kstore.sh "$pkgdir/usr/bin/kstore"
+    ln -s "/usr/share/kstore/kstore.sh" "$pkgdir/usr/bin/kstore"
     install -Dm644 "$src/packaging/kstore.desktop" "$pkgdir/usr/share/applications/kstore.desktop"
     install -Dm644 "$src/packaging/kstore.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/kstore.svg"
     install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/kstore/README.md"
