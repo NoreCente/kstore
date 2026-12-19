@@ -403,10 +403,16 @@ Item {
                                         const ctx = getContext("2d");
                                         ctx.reset();
                                         const cx = width / 2, cy = height / 2, rad = 29;
+                                        ctx.lineWidth = 1.6;
+                                        ctx.strokeStyle = Qt.alpha(Store.colPrimary, 0.22);
+                                        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
                                         ctx.lineWidth = 2.6; ctx.lineCap = "round";
                                         ctx.strokeStyle = Store.colPrimary;
-                                        const a = angle * Math.PI / 180;
-                                        ctx.beginPath(); ctx.arc(cx, cy, rad, a, a + Math.PI * 0.7); ctx.stroke();
+                                        const a = angle * Math.PI / 180, span = Math.PI * 0.58;
+                                        ctx.beginPath(); ctx.arc(cx, cy, rad, a, a + span); ctx.stroke();
+                                        const px = cx + Math.cos(a + span) * rad, py = cy + Math.sin(a + span) * rad;
+                                        ctx.fillStyle = Store.colOnPrimaryContainer;
+                                        ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
                                     }
                                 }
                                 Rectangle {

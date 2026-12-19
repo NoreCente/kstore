@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const userAgent = "KStore/7.3.1 (+linux)"
+const userAgent = "KStore/7.3.2 (+linux)"
 
 var httpClient = &http.Client{
 	Transport: &http.Transport{

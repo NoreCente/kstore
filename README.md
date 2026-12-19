@@ -53,6 +53,10 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.3.2
+
+- **Poprawiona pływająca ikona w tle (`BackgroundOrb.qml`)**: stały kwadratowy rozmiar `PanelWindow` z pełnym marginesem na orbitę i falę pulsu (zero zniekształcenia owalu i zero przycinania łuku), tooltip i szybkie menu przeniesione do osobnych `PopupWindow`, reset kąta obrotu ikony (`rotation = 0`) przy powrocie z `sync` do `storefront`, plus pełny koncentryczny tor w orbicie i podglądzie w Ustawieniach.
+
 ## Nowości w 7.3.1
 
 - **Biblioteka (`Zainstalowane`) widzi też aplikacje z metapakietów CachyOS/Arch** (`faugus-launcher`, `heroic-games-launcher`, `lutris`, `mpv` itd. instalowane jako zależności): `kstore-backend installed` wykrywa właścicieli plików `/usr/share/applications/*.desktop` i dołącza je do listy aplikacji (pozostałe zależności są wyszukiwalne podczas filtrowania).

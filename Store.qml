@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "7.3.1"
+    readonly property string version: "7.3.2"
     readonly property string home: Quickshell.env("HOME")
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || home + "/.config"

@@ -1,7 +1,7 @@
 # Lokalny pakiet KStore (budowany z katalogu nad packaging/).
 # Instalacja:   cd packaging && makepkg -si
 pkgname=kstore
-pkgver=7.3.1
+pkgver=7.3.2
 pkgrel=1
 pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go"
 arch=('x86_64' 'aarch64')
