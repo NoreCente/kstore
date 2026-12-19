@@ -1,7 +1,7 @@
 # Maintainer: RedPands2221 <RedPands2221@users.noreply.github.com>
 # Skrypt ../publish.sh automatycznie podmienia sha256sums na sumę archiwum taga v$pkgver i generuje .SRCINFO.
 pkgname=kstore
-pkgver=7.1.1
+pkgver=7.2.0
 pkgrel=1
 pkgdesc="Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell"
 arch=('x86_64' 'aarch64')

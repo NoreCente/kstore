@@ -28,12 +28,12 @@ Column {
             MIcon {
                 id: ic
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-                text: toast.modelData.icon; fill: 1; color: toast.fg
+                text: toast.modelData.icon; size: 22; fill: toast.modelData.error ? 0 : 1; color: toast.fg
             }
             Column {
                 anchors { left: ic.right; leftMargin: 12; right: acts.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 SText { width: parent.width; text: toast.modelData.title; color: toast.fg; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                SText { width: parent.width; visible: text !== ""; text: toast.modelData.body; color: toast.fg; opacity: 0.8; font.pixelSize: 12; elide: Text.ElideRight }
+                SText { width: parent.width; visible: text !== ""; text: toast.modelData.body; color: toast.fg; opacity: 0.85; font.pixelSize: 12; elide: Text.ElideRight }
             }
             Row {
                 id: acts
@@ -48,7 +48,16 @@ Column {
                     MouseArea { anchors.fill: parent; anchors.margins: -8; cursorShape: Qt.PointingHandCursor; onClicked: { Store.launch(toast.modelData.item); Store.dismissToast(toast.modelData.id); } }
                 }
                 SText {
-                    visible: toast.modelData.item === null && Store.activeTasks.length > 0
+                    visible: toast.modelData.error && toast.modelData.item === null
+                    text: "Log"
+                    color: toast.fg
+                    font.pixelSize: 13; font.weight: Font.Bold
+                    anchors.verticalCenter: parent.verticalCenter
+                    rightPadding: 10
+                    MouseArea { anchors.fill: parent; anchors.margins: -8; cursorShape: Qt.PointingHandCursor; onClicked: { Store.downloadsOpen = true; Store.dismissToast(toast.modelData.id); } }
+                }
+                SText {
+                    visible: !toast.modelData.error && toast.modelData.item === null && Store.activeTasks.length > 0
                     text: "Pokaż"
                     color: Store.c("inverse_primary", Store.colPrimary)
                     font.pixelSize: 14; font.weight: Font.Bold

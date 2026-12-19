@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ var (
 	reAnsi  = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]`)
 )
 
-// rootSession – jeden proces pkexec na całą kolejkę (jedno okno z hasłem).
+// rootSession – jeden uprzywilejowany proces na całą kolejkę (jedno okno z hasłem KStore).
 type rootSession struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
@@ -30,17 +31,48 @@ type rootSession struct {
 var root *rootSession
 
 func rootStart() error {
-	self, _ := os.Executable()
-	c := exec.Command("pkexec", self, "root-helper")
-	in, _ := c.StdinPipe()
-	op, _ := c.StdoutPipe()
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	askpass := filepath.Join(filepath.Dir(self), "askpass.sh")
+	var c *exec.Cmd
+	if sudoBin, err := exec.LookPath("sudo"); err == nil {
+		if st, serr := os.Stat(askpass); serr == nil && st.Mode()&0o111 != 0 {
+			c = exec.Command(sudoBin, "-A", self, "root-helper")
+			c.Env = append(ensureEnv(os.Environ()), "SUDO_ASKPASS="+askpass)
+		}
+	}
+	if c == nil {
+		c = exec.Command("pkexec", self, "root-helper")
+		c.Env = ensureEnv(os.Environ())
+	}
+	in, err := c.StdinPipe()
+	if err != nil {
+		return err
+	}
+	op, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
 	c.Stderr = c.Stdout
 	if err := c.Start(); err != nil {
 		return err
 	}
 	r := bufio.NewReader(op)
-	line, err := r.ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "__KSTORE_READY__" {
+	ready := false
+	for i := 0; i < 6; i++ {
+		line, rerr := r.ReadString('\n')
+		if strings.TrimSpace(line) == "__KSTORE_READY__" {
+			ready = true
+			break
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	if !ready {
+		in.Close()
 		c.Wait()
 		return fmt.Errorf("Anulowano uwierzytelnianie")
 	}

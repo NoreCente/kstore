@@ -53,6 +53,16 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.2.0
+
+- **Jednolite natywne okno hasła KStore dla wszystkich operacji roota**:
+  `backend/worker.go` (`root-helper`), `kstore.py` (`install_file`, `self-update`, `cmd_pacman`) i `deb-install.sh`
+  korzystają teraz z `sudo -A` + `askpass.qml` (z fallbackiem na `pkexec`), więc nie pojawia się już systemowe
+  okno Polkit („Authentication Required”) ani `zenity`. `sudo` zapamiętuje też sesję, ograniczając liczbę pytań o hasło.
+- **Poprawione ikony Material Symbols**: `renderType: Text.QtRendering` w `MIcon.qml` i `askpass.qml`
+  eliminuje przycinanie i artefakty ikon (np. ikona błędu w dymkach powiadomień).
+- **Przycisk `Log` w dymkach błędów** (`Toasts.qml`): jednym kliknięciem otwiera panel pobierania z logiem zadania.
+
 ## Nowości w 7.1.1
 
 - **Nowe natywne okno hasła administratora ([askpass.qml](askpass.qml) + [askpass.sh](askpass.sh))**:

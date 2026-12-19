@@ -86,6 +86,11 @@ class TestKStore(unittest.TestCase):
             self.assertTrue(imp["ok"])
             self.assertTrue(any(m["id"] == "definitely-not-installed-kstore-pkg-xyz" for m in imp["missing"]))
 
+    def test_elevate_cmd(self):
+        cmd = kstore.elevate_cmd(["pacman", "-S", "htop"])
+        self.assertIn("pacman", cmd)
+        self.assertIn(cmd[0], ("sudo", "pkexec"))
+
     def test_status(self):
         st = kstore.cmd_status()
         for key in ("flatpak", "yay", "aurHelper", "wine", "fuse2", "pacmanLocked", "flathub"):

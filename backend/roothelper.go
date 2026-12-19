@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// rootHelper działa jako root (pkexec) i wykonuje WYŁĄCZNIE pacmana z dozwolonymi operacjami.
+// rootHelper działa jako root (sudo -A / pkexec) i wykonuje WYŁĄCZNIE pacmana z dozwolonymi operacjami.
 var allowedOps = map[string]bool{"-S": true, "-Sy": true, "-Syu": true, "-U": true, "-R": true,
 	"-Rs": true, "-Rns": true, "-Sc": true, "-Scc": true}
 

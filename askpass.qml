@@ -232,6 +232,7 @@ ShellRoot {
                             font.family: root.fontIcons
                             font.pixelSize: 28
                             font.variableAxes: ({ "FILL": 1, "opsz": 28 })
+                            renderType: Text.QtRendering
                             text: root.isRetry ? "error" : "lock"
                             color: root.isRetry ? "#ffffff" : root.colOnPrimary
                         }
@@ -339,7 +340,8 @@ ShellRoot {
                         anchors { left: parent.left; leftMargin: 15; verticalCenter: parent.verticalCenter }
                         font.family: root.fontIcons
                         font.pixelSize: 20
-                        font.variableAxes: ({ "FILL": pwField.activeFocus ? 1 : 0 })
+                        font.variableAxes: ({ "FILL": pwField.activeFocus ? 1 : 0, "opsz": 20 })
+                        renderType: Text.QtRendering
                         text: "key"
                         color: (root.fieldError || root.isRetry) ? root.colError
                             : pwField.activeFocus ? root.colPrimary : root.colMuted

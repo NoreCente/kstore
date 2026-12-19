@@ -28,7 +28,7 @@ DESKTOP_DIR = os.path.join(DATA_HOME, "applications")
 ICON_DIR = os.path.join(DATA_HOME, "icons/kstore")
 FEED_URL = "https://appimage.github.io/feed.json"
 APPIMAGE_DB_URL = "https://appimage.github.io/database/"
-KSTORE_VERSION = "7.1.1"
+KSTORE_VERSION = "7.2.0"
 SELF_REPO = os.environ.get("KSTORE_REPO", "RedPands2221/kstore")
 UA = f"kstore/{KSTORE_VERSION}"
 SETTINGS_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "kstore", "settings.json")
@@ -1824,6 +1824,15 @@ def run_stream(cmd, env=None, cwd=None):
     return p.wait()
 
 
+def elevate_cmd(argv):
+    """Buduje polecenie z uprawnieniami roota przez natywne okno hasła KStore (sudo -A), z fallbackiem na pkexec."""
+    askpass = os.path.join(HERE, "askpass.sh")
+    if has("sudo") and os.access(askpass, os.X_OK):
+        os.environ["SUDO_ASKPASS"] = askpass
+        return ["sudo", "-A"] + list(argv)
+    return ["pkexec"] + list(argv)
+
+
 def install_file(path, kind=None, meta=None):
     path = os.path.abspath(path)
     meta = meta or {}
@@ -1847,14 +1856,14 @@ def install_file(path, kind=None, meta=None):
         pkg = rpm_build(path)
         say("Instaluję pakiet (okno z hasłem)…")
         say("PROGRESS 0.8")
-        if run_stream(["pkexec", "pacman", "-U", "--noconfirm", pkg]) != 0:
+        if run_stream(elevate_cmd(["pacman", "-U", "--noconfirm", pkg])) != 0:
             raise RuntimeError("pacman nie zainstalował pakietu")
         shutil.rmtree(os.path.dirname(pkg), ignore_errors=True)
     elif kind == "pacman":
         if os.path.exists("/var/lib/pacman/db.lck"):
             raise RuntimeError("Inny program używa teraz pacmana")
         say("Instaluję pakiet Arch (okno z hasłem)…")
-        if run_stream(["pkexec", "pacman", "-U", "--noconfirm", path]) != 0:
+        if run_stream(elevate_cmd(["pacman", "-U", "--noconfirm", path])) != 0:
             raise RuntimeError("pacman nie zainstalował pakietu")
     elif kind == "flatpak":
         if not has("flatpak"):
@@ -2624,7 +2633,7 @@ def cmd_self_update():
             say("Suma SHA-256 poprawna")
         say(f"Instaluję KStore {info['latest']} – wpisz hasło w oknie…")
         say("PROGRESS 0.85")
-        if run_stream(["pkexec", "pacman", "-U", "--noconfirm", pkg_path]) != 0:
+        if run_stream(elevate_cmd(["pacman", "-U", "--noconfirm", pkg_path])) != 0:
             raise RuntimeError("Nie udało się zainstalować aktualizacji KStore")
         say("PROGRESS 1")
         say(f"Zaktualizowano KStore do wersji {info['latest']} – uruchom ponownie sklep")
@@ -3074,10 +3083,11 @@ def cmd_yay(args):
 
 
 def cmd_pacman(args):
-    """pkexec pacman … – ale najpierw sprawdź, czy baza nie jest zablokowana."""
+    """sudo -A pacman … (natywne okno hasła KStore) z fallbackiem na pkexec."""
     if os.path.exists("/var/lib/pacman/db.lck"):
         raise RuntimeError("Inny program używa teraz pacmana (np. instalacja jądra). Spróbuj za chwilę.")
-    os.execvp("pkexec", ["pkexec", "pacman"] + args)
+    cmd = elevate_cmd(["pacman"] + args)
+    os.execvp(cmd[0], cmd)
 
 
 def main():

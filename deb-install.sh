@@ -30,7 +30,11 @@ pkg=$(grep '^PKGFILE ' "$log" | cut -d' ' -f2-)
 
 echo "Instaluję $(basename "$pkg") – wpisz hasło w oknie…"
 echo "PROGRESS 0.8"
-pkexec pacman -U --noconfirm "$pkg"
+if command -v sudo >/dev/null 2>&1 && [ -x "$HERE/askpass.sh" ]; then
+    SUDO_ASKPASS="$HERE/askpass.sh" sudo -A pacman -U --noconfirm "$pkg"
+else
+    pkexec pacman -U --noconfirm "$pkg"
+fi
 rm -rf "$(dirname "$pkg")"
 echo "PROGRESS 1"
 echo "Zainstalowano $(basename "$pkg")"
