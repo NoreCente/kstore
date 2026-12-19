@@ -88,17 +88,17 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: vt.implicitWidth + 16; height: 26; radius: 13
                 color: Store.colPrimaryContainer
-                SText { id: vt; anchors.centerIn: parent; text: "7.0"; font.pixelSize: 13; font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
+                SText { id: vt; anchors.centerIn: parent; text: "7.1"; font.pixelSize: 13; font.weight: Font.Bold; color: Store.colOnPrimaryContainer }
             }
         }
 
         Flow {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(sp.width - 80, 520)
+            width: Math.min(sp.width - 80, 560)
             spacing: 6
             opacity: appear.t
             Repeater {
-                model: ["Arch", "AUR", "Flathub", "AppImage", "GitHub", "Zestawy", "Auto-Update"]
+                model: ["Arch", "AUR", "Flathub", "AppImage", "GitHub", "BeamMP", "Mody", "Zestawy", "Auto-Update"]
                 Rectangle {
                     required property string modelData
                     width: pt.implicitWidth + 16; height: 24; radius: 12

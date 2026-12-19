@@ -53,6 +53,20 @@ ShellRoot {
             anchors.fill: parent
             color: Store.colBackground
 
+            // Subtelna ambientowa poświata w tle okna (7.1)
+            Rectangle {
+                visible: Store.windowGradient && !Store.showSplash
+                anchors { left: parent.left; top: parent.top; leftMargin: -120; topMargin: -140 }
+                width: 520; height: 520; radius: 260
+                color: Qt.alpha(Store.colPrimary, Store.dark ? 0.1 : 0.08)
+            }
+            Rectangle {
+                visible: Store.windowGradient && !Store.showSplash
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: -120; bottomMargin: -160 }
+                width: 480; height: 480; radius: 240
+                color: Qt.alpha(Store.colTertiaryContainer, Store.dark ? 0.18 : 0.14)
+            }
+
             // otwieranie jak menu end4-pC: zanikanie + skalowanie 0.85 → 1 od górnej krawędzi
             property bool shown: false
             transformOrigin: Item.Top

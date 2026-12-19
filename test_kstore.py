@@ -42,6 +42,18 @@ class TestKStore(unittest.TestCase):
         for pkg in ("prismlauncher", "modrinth-app", "minecraft-launcher", "atlauncher-bin", "multimc-bin", "gdlauncher-carbon-bin", "xmclauncher-bin"):
             self.assertIn(pkg, cols["minecraft"])
 
+    def test_beammp_mods_and_new_collections(self):
+        cols = {c["id"]: {x["id"] for x in c["items"]} for c in kstore.cmd_collections()}
+        self.assertGreaterEqual(len(cols), 11)
+        for cid in ("mods", "emulators", "streaming_hw", "extras_apps"):
+            self.assertIn(cid, cols)
+        self.assertIn("beammp-launcher", cols["mods"])
+        self.assertIn("r2modman-bin", cols["mods"])
+        self.assertIn("nexusmods-app-bin", cols["mods"])
+        self.assertIn("pcsx2", cols["emulators"])
+        self.assertIn("lact", cols["streaming_hw"])
+        self.assertIn("heroic-games-launcher", cols["extras_apps"])
+
     def test_terminal_command(self):
         cmd = kstore.terminal_command("/usr/bin/htop")
         if cmd is not None:

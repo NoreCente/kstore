@@ -53,6 +53,25 @@ makepkg -si
 kstore
 ```
 
+## Nowości w 7.1.0
+
+- **BeamMP i menedżery modów** (nowy zestaw `BeamMP, Mody i Narzędzia do gier`): `beammp-launcher`,
+  `r2modman-bin`, `nexusmods-app-bin`, `gale-bin`, `limo`, `modorganizer2-installer-bin`,
+  `hedgemodmanager-bin`, `steamtinkerlaunch`, `vkbasalt`, `reshade-steam-proton-git`, `protontricks`,
+  `protonup-qt`, `protonplus`, `lsfg-vk`.
+- **Emulatory i klasyki**: `retroarch`, `dolphin-emu`, `pcsx2`, `rpcs3-bin`, `duckstation-qt-bin`,
+  `ppsspp`, `cemu`, `openmw`, `gzdoom`, `devilutionx`.
+- **Sprzęt, RGB i streaming**: `lact`, `corectrl`, `coolercontrol`, `openrgb`, `input-remapper`,
+  `scx-manager-bin`, `sunshine`, `moonlight-qt`, `obs-vkcapture`.
+- **Polecane aplikacje i media**: `heroic-games-launcher`, `faugus-launcher`, `bottles`, `equibop`,
+  `vesktop-bin`, `zen-browser-bin`, `ghostty`, `zed`, `rustdesk`, `localsend-bin`, `godot`,
+  `blockbench-bin`, `freetube-bin`, `spotube-bin`, `stremio-linux-shell`, `losslesscut-bin`, `upscayl-bin`.
+- **Launchery Minecraft**: `prismlauncher`, `modrinth-app`, `minecraft-launcher`, `atlauncher-bin`,
+  `multimc-bin`, `gdlauncher-carbon-bin`, `xmclauncher-bin`.
+- **Nowe opcje wizualne i UX**: 3 style zakładek (`Pill / Linia / Soft`), gradient ambientowy okna,
+  tint źródła na kartach, kropka zainstalowanej aplikacji, podpowiedź `Ctrl+K` w wyszukiwarce,
+  rozmiar banera Hero (`Pełny / Kompaktowy`) oraz wyszukiwarka + filtry kategorii w widoku **Zestawy startowe** (11 kolekcji).
+
 ## Nowości w 7.0.0
 
 - **Automatyczne aktualizacje samego KStore (`self-check` / `self-update`)**:

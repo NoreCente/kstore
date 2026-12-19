@@ -1,6 +1,6 @@
 pkgbase = kstore
 	pkgdesc = Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell
-	pkgver = 7.0.0
+	pkgver = 7.1.0
 	pkgrel = 1
 	url = https://github.com/RedPands2221/kstore
 	arch = x86_64
@@ -34,7 +34,7 @@ pkgbase = kstore
 	conflicts = kstore-git
 	options = !strip
 	options = !debug
-	source = kstore-7.0.0.tar.gz::https://github.com/RedPands2221/kstore/archive/refs/tags/v7.0.0.tar.gz
+	source = kstore-7.1.0.tar.gz::https://github.com/RedPands2221/kstore/archive/refs/tags/v7.1.0.tar.gz
 	sha256sums = 5a5d349bbabc034ddc01f0ab46952ea35a7acecb1f365c93333df3eefa9d215a
 
 pkgname = kstore

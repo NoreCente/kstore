@@ -146,7 +146,7 @@ Item {
                         }
                     }
                     Card {
-                        title: "Styl powierzchni i efekty (7.0)"
+                        title: "Styl powierzchni i efekty (7.1)"
                         SettingRow {
                             icon: "layers"
                             title: "Styl paneli i kart"
@@ -156,6 +156,28 @@ Item {
                                 value: Store.bgStyle
                                 onPicked: v => Store.set("bgStyle", v)
                             }
+                        }
+                        SettingRow {
+                            icon: "tab"
+                            title: "Styl zakładek na górnym pasku"
+                            subtitle: "Wybierz wygląd aktywnej zakładki: pigułka, podkreślenie lub miękkie tło"
+                            Segmented {
+                                options: [["pill", "Pill"], ["underline", "Linia"], ["soft", "Soft"]]
+                                value: Store.tabStyle
+                                onPicked: v => Store.set("tabStyle", v)
+                            }
+                        }
+                        SettingRow {
+                            icon: "gradient"
+                            title: "Gradient ambientowy okna"
+                            subtitle: "Subtelna poświata kolorów motywu w rogach tła"
+                            Toggle { checked: Store.windowGradient; onToggled: Store.set("windowGradient", !Store.windowGradient) }
+                        }
+                        SettingRow {
+                            icon: "palette"
+                            title: "Tint źródła na kartach"
+                            subtitle: "Po najechaniu na kartę ramka przybiera kolor źródła (Arch / AUR / Flatpak / GitHub)"
+                            Toggle { checked: Store.cardSourceTint; onToggled: Store.set("cardSourceTint", !Store.cardSourceTint) }
                         }
                         SettingRow {
                             icon: "border_style"
@@ -243,6 +265,18 @@ Item {
                             subtitle: "Wyświetla gwiazdki GitHub, głosy AUR i ikonę weryfikacji"
                             Toggle { checked: Store.showCardVotes; onToggled: Store.set("showCardVotes", !Store.showCardVotes) }
                         }
+                        SettingRow {
+                            icon: "check_circle"
+                            title: "Kropka zainstalowanej aplikacji"
+                            subtitle: "Pokazuje mały znacznik obok nazwy aplikacji już zainstalowanej"
+                            Toggle { checked: Store.showInstalledBadge; onToggled: Store.set("showInstalledBadge", !Store.showInstalledBadge) }
+                        }
+                        SettingRow {
+                            icon: "keyboard"
+                            title: "Podpowiedź Ctrl+K w wyszukiwarce"
+                            subtitle: "Wyświetla mały skrót klawiszowy w pustym polu wyszukiwania"
+                            Toggle { checked: Store.showSearchShortcut; onToggled: Store.set("showSearchShortcut", !Store.showSearchShortcut) }
+                        }
                     }
                     Card {
                         title: "Strona główna"
@@ -251,6 +285,17 @@ Item {
                             title: "Karuzela polecanych"
                             subtitle: "Duże banery z popularnymi aplikacjami z Flathub"
                             Toggle { checked: Store.showHero; onToggled: Store.set("showHero", !Store.showHero) }
+                        }
+                        SettingRow {
+                            visible: Store.showHero
+                            icon: "aspect_ratio"
+                            title: "Rozmiar banera polecanych"
+                            subtitle: "Pełny baner kinowy albo kompaktowy pasek"
+                            Segmented {
+                                options: [["banner", "Pełny"], ["compact", "Kompaktowy"]]
+                                value: Store.heroStyle
+                                onPicked: v => Store.set("heroStyle", v)
+                            }
                         }
                         SettingRow {
                             visible: Store.showHero

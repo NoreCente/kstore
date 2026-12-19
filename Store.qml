@@ -8,7 +8,7 @@ import Quickshell.Io
 Singleton {
     id: s
 
-    readonly property string version: "7.0.0"
+    readonly property string version: "7.1.0"
     readonly property string home: Quickshell.env("HOME")
     // katalog programu (działa zarówno lokalnie, jak i z pakietu /usr/share/kstore)
     readonly property string dir: String(Quickshell.shellDir).replace(/^file:\/\//, "").replace(/\/$/, "")
@@ -48,8 +48,14 @@ Singleton {
     property bool hideInstalled: false
     property bool onlyVerified: false
     property var favorites: []
-    // wygląd rozszerzony (7.0)
+    // wygląd rozszerzony (7.0 / 7.1)
     property string bgStyle: "glass"           // tonal | glass | solid
+    property string tabStyle: "pill"           // pill | underline | soft
+    property string heroStyle: "banner"        // banner | compact
+    property bool windowGradient: true
+    property bool cardSourceTint: true
+    property bool showSearchShortcut: true
+    property bool showInstalledBadge: true
     property bool glassBorders: true
     property bool accentGlow: true
     property bool showStatusBar: true
@@ -84,7 +90,8 @@ Singleton {
         "followShellTransparency", "transparency", "roundingScale", "animations", "sources", "catalogSort", "hideInstalled", "onlyVerified", "favorites", "preferredSources",
         "sidebarCollapsed", "tabsCentered", "showHero", "homeShelves", "desktopNotifications", "checkUpdatesOnStart",
         "autoUpdate", "autoUpdateSystem", "wineSharedPrefix", "wineDpi",
-        "bgStyle", "glassBorders", "accentGlow", "showStatusBar", "showCardVotes", "showQuickActions",
+        "bgStyle", "tabStyle", "heroStyle", "windowGradient", "cardSourceTint", "showSearchShortcut", "showInstalledBadge",
+        "glassBorders", "accentGlow", "showStatusBar", "showCardVotes", "showQuickActions",
         "heroAutoPlay", "heroInterval", "defaultStartPage", "selfAutoCheck", "selfAutoUpdate", "selfCheckHours", "whatsNewSeen"]
 
     function resetSettings() {
@@ -98,6 +105,12 @@ Singleton {
         set("roundingScale", 1.0);
         set("animations", true);
         set("bgStyle", "glass");
+        set("tabStyle", "pill");
+        set("heroStyle", "banner");
+        set("windowGradient", true);
+        set("cardSourceTint", true);
+        set("showSearchShortcut", true);
+        set("showInstalledBadge", true);
         set("glassBorders", true);
         set("accentGlow", true);
         set("showStatusBar", true);

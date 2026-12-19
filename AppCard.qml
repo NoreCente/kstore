@@ -33,7 +33,9 @@ Item {
         radius: Store.r(large ? 24 : card.size === "small" ? 14 : 20)
         color: ma.containsMouse ? Store.colCardHover : Store.colCardBg
         border.width: ma.containsMouse ? 1 : (Store.glassBorders ? 1 : 0)
-        border.color: ma.containsMouse ? Qt.alpha(Store.colPrimary, Store.accentGlow ? 0.5 : 0.3) : Store.colCardBorder
+        border.color: ma.containsMouse
+            ? Qt.alpha(Store.cardSourceTint ? Store.sourceColor(card.item?.source ?? "arch") : Store.colPrimary, Store.accentGlow ? 0.65 : 0.4)
+            : Store.colCardBorder
         Behavior on color { ColorAnimation { duration: Store.dur(150) } }
         scale: ma.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: Store.dur(180); easing.type: Easing.OutCubic } }
@@ -77,12 +79,24 @@ Item {
             Column {
                 anchors { left: icon.right; leftMargin: 13; right: act.left; rightMargin: favBtn.visible ? 44 : 10; verticalCenter: parent.verticalCenter }
                 spacing: 3
-                SText {
+                Row {
                     width: parent.width
-                    text: card.item?.name ?? ""
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
+                    spacing: 6
+                    SText {
+                        width: Math.min(implicitWidth, parent.width - (instDot.visible ? 14 : 0))
+                        text: card.item?.name ?? ""
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Rectangle {
+                        id: instDot
+                        visible: Store.showInstalledBadge && !card.updateMode && card.item && Store.isInstalled(card.item)
+                        width: 7; height: 7; radius: 3.5
+                        color: Store.colPrimary
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
                 SText {
                     width: parent.width

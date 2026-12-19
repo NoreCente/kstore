@@ -103,8 +103,8 @@ Flickable {
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
-                    SText { text: "Nowy KStore " + Store.version + " – szklany wygląd, auto-aktualizacje i Antigravity"; font.pixelSize: 14; font.weight: Font.Bold }
-                    SText { text: "Sprawdź zakładki Wygląd i Pobieranie w Ustawieniach, aby ustawić styl powierzchni, presety kolorów i auto-update."; font.pixelSize: 12; color: Store.colSubtext; elide: Text.ElideRight }
+                    SText { text: "Nowy KStore " + Store.version + " – BeamMP, menedżery modów, emulatory i nowe opcje wizualne"; font.pixelSize: 14; font.weight: Font.Bold }
+                    SText { text: "11 zestawów startowych, 3 style zakładek, gradient okna, tint źródeł i filtracja kolekcji."; font.pixelSize: 12; color: Store.colSubtext; elide: Text.ElideRight }
                 }
             }
             Btn {
@@ -118,7 +118,7 @@ Flickable {
         HeroCarousel {
             width: parent.width
             visible: Store.showHero && Store.featuredItems.length > 0
-            height: visible ? 316 : 0
+            height: visible ? (Store.heroStyle === "compact" ? 214 : 316) : 0
         }
 
         // Szybki panel statystyk (4 kafelki)
@@ -192,7 +192,7 @@ Flickable {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     SText { text: "Zestawy startowe"; font.pixelSize: 17; font.weight: Font.Bold; color: Store.colOnSecondaryContainer }
-                    SText { text: "Gracz · Programista (z Antigravity) · Twórca · Hyprland · Codzienny start · AI"; font.pixelSize: 12; color: Store.colOnSecondaryContainer; opacity: 0.85 }
+                    SText { text: "BeamMP · Mody (r2modman, Nexus, MO2) · Emulatory · Sprzęt/RGB · Antigravity · Launchery MC"; font.pixelSize: 12; color: Store.colOnSecondaryContainer; opacity: 0.85 }
                 }
             }
             Btn {

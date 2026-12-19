@@ -76,7 +76,7 @@ Item {
         border.width: Store.glassBorders ? 1 : 0
         border.color: Store.colCardBorder
 
-        Rectangle { // przesuwający się wskaźnik
+        Rectangle { // przesuwający się wskaźnik (styl: pill / underline / soft)
             id: ind
             readonly property Item target: {
                 for (let i = 0; i < tabRep.count; i++) {
@@ -86,12 +86,12 @@ Item {
                 return null;
             }
             visible: target !== null
-            x: 4 + (target ? target.x : 0)
-            width: target ? target.width : 0
-            y: 4
-            height: parent.height - 8
+            x: Store.tabStyle === "underline" ? (4 + (target ? target.x + 12 : 0)) : (4 + (target ? target.x : 0))
+            width: Store.tabStyle === "underline" ? Math.max(20, (target ? target.width - 24 : 0)) : (target ? target.width : 0)
+            y: Store.tabStyle === "underline" ? parent.height - 5 : 4
+            height: Store.tabStyle === "underline" ? 3 : parent.height - 8
             radius: height / 2
-            color: Store.colPrimary
+            color: Store.tabStyle === "soft" ? Store.colPrimaryContainer : Store.colPrimary
             Behavior on x { NumberAnimation { duration: Store.dur(450); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
             Behavior on width { NumberAnimation { duration: Store.dur(450); easing.type: Easing.BezierSpline; easing.bezierCurve: Store.curveSpatial } }
         }
@@ -106,6 +106,9 @@ Item {
                     required property var modelData
                     readonly property bool active: bar.activeTab === modelData[0]
                     readonly property bool compact: bar.width < 1250
+                    readonly property color fgColor: active
+                        ? (Store.tabStyle === "underline" ? Store.colPrimary : Store.tabStyle === "soft" ? Store.colOnPrimaryContainer : Store.colOnPrimary)
+                        : Store.colOnSurfaceVariant
                     width: tr.implicitWidth + (compact ? 24 : 32)
                     height: 38
                     Row {
@@ -114,24 +117,24 @@ Item {
                         spacing: 6
                         MIcon {
                             text: tab.modelData[1]; size: 19; fill: tab.active ? 1 : 0
-                            color: tab.active ? Store.colOnPrimary : Store.colOnSurfaceVariant
+                            color: tab.fgColor
                             anchors.verticalCenter: parent.verticalCenter
                             Behavior on color { ColorAnimation { duration: Store.dur(200) } }
                         }
                         SText {
                             visible: !tab.compact || tab.active
                             text: tab.modelData[2]; font.pixelSize: 13; font.weight: Font.DemiBold
-                            color: tab.active ? Store.colOnPrimary : Store.colOnSurfaceVariant
+                            color: tab.fgColor
                             anchors.verticalCenter: parent.verticalCenter
                             Behavior on color { ColorAnimation { duration: Store.dur(200) } }
                         }
                         Rectangle {
                             visible: tab.modelData[0] === "updates" && Store.updateCount > 0
                             width: Math.max(18, uc.implicitWidth + 8); height: 18; radius: 9
-                            color: tab.active ? Store.colOnPrimary : Store.colError
+                            color: tab.active && Store.tabStyle === "pill" ? Store.colOnPrimary : Store.colError
                             anchors.verticalCenter: parent.verticalCenter
                             SText { id: uc; anchors.centerIn: parent; text: Store.updateCount; font.pixelSize: 10; font.weight: Font.Bold
-                                color: tab.active ? Store.colPrimary : Store.c("on_error", "#690005") }
+                                color: tab.active && Store.tabStyle === "pill" ? Store.colPrimary : Store.c("on_error", "#690005") }
                         }
                     }
                     MouseArea {
@@ -242,7 +245,7 @@ Item {
             }
             TextField {
                 id: search
-                anchors { left: sIcon.right; right: clr.left; leftMargin: 8; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                anchors { left: sIcon.right; right: kbdHint.visible ? kbdHint.left : clr.left; leftMargin: 8; rightMargin: 6; verticalCenter: parent.verticalCenter }
                 background: null
                 placeholderText: Store.page === "catalog" ? "Filtruj katalog…" : Store.page === "installed" ? "Filtruj bibliotekę…"
                     : Store.page === "updates" ? "Filtruj aktualizacje…" : "Szukaj aplikacji…"
@@ -270,6 +273,14 @@ Item {
                         Store.runSearch();
                     }
                 }
+            }
+            Rectangle {
+                id: kbdHint
+                visible: Store.showSearchShortcut && !search.activeFocus && search.text === ""
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                width: kbdTxt.implicitWidth + 12; height: 22; radius: 7
+                color: Qt.alpha(Store.colOnSurface, 0.08)
+                SText { id: kbdTxt; anchors.centerIn: parent; text: "Ctrl+K"; font.pixelSize: 10; font.weight: Font.DemiBold; color: Store.colSubtext }
             }
             MIcon {
                 id: clr
