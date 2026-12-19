@@ -1,6 +1,6 @@
 pkgbase = kstore-git
-	pkgdesc = Sklep z aplikacjami (Arch, AUR, Flathub, AppImage, GitHub, zestawy startowe, .deb/.rpm/.exe przez Wine) dla Quickshell – backend Go (git)
-	pkgver = 7.3.2.r0
+	pkgdesc = Wielodystrybucyjny sklep z aplikacjami (Arch/AUR, Ubuntu/APT, Fedora/DNF, openSUSE, Nix, Gentoo, Void, Alpine, Solus, Flathub, AppImage, GitHub, Wine) dla Quickshell – backend Go (git)
+	pkgver = 7.4.0.r0
 	pkgrel = 1
 	url = https://github.com/RedPands2221/kstore
 	arch = x86_64
