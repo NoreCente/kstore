@@ -37,7 +37,7 @@ provides=('appstore-quickshell')
 conflicts=('appstore-quickshell' 'kstore-git')
 options=('!strip' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('0fa16ef57c3f09d67c08dc215a184ffa3e94da8a1eb3ecf408b2851c7c02fe3f')
 
 build() {
     export CGO_ENABLED=0
