@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KStore dla Windows</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="menu-toggle" class="icon-btn mobile-only" type="button" aria-label="Otwórz nawigację" aria-expanded="false" aria-controls="sidebar">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="brand">
+          <img src="logo.svg" alt="KStore" width="28" height="28">
+          <div class="brand-text">
+            <span class="brand-name">KStore</span>
+            <span id="brand-ver" class="brand-sub">Windows 1.0.0</span>
+          </div>
+        </div>
+      </div>
+
+      <form id="search-form" class="search-wrap" role="search">
+        <label class="sr-only" for="search-input">Szukaj aplikacji</label>
+        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="search-input" type="search" placeholder="Szukaj w winget, Scoop, Chocolatey lub GitHub (Ctrl+K)" autocomplete="off">
+        <button id="search-clear" class="icon-btn subtle hidden" type="button" aria-label="Wyczyść wyszukiwanie">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </form>
+
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="icon-btn" type="button" aria-label="Odśwież dane (Ctrl+R)" title="Odśwież dane (Ctrl+R)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button id="downloads-btn" class="action-chip" type="button" aria-expanded="false" aria-controls="downloads-drawer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/></svg>
+          <span>Zadania</span>
+          <span id="tasks-badge" class="count-badge hidden">0</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div id="sidebar-backdrop" class="backdrop hidden" aria-hidden="true"></div>
+      <nav id="sidebar" class="sidebar" aria-label="Główna nawigacja">
+        <div class="nav-group">
+          <div class="nav-label">Sklep</div>
+          <button class="nav-item active" type="button" data-view="home">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+            <span>Odkrywaj</span>
+          </button>
+          <button class="nav-item" type="button" data-view="catalog">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Katalog</span>
+          </button>
+          <button class="nav-item" type="button" data-view="collections">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
+            <span>Zestawy</span>
+          </button>
+          <button class="nav-item" type="button" data-view="search">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <span>Szukaj</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">Biblioteka</div>
+          <button class="nav-item" type="button" data-view="installed">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7l-8-4-8 4 8 4 8-4Z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>
+            <span>Zainstalowane</span>
+          </button>
+          <button class="nav-item" type="button" data-view="updates">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 20h16"/></svg>
+            <span>Aktualizacje</span>
+            <span id="updates-badge" class="count-badge accent hidden">0</span>
+          </button>
+          <button class="nav-item" type="button" data-view="files">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></svg>
+            <span>Z pliku / GitHub</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">System</div>
+          <button class="nav-item" type="button" data-view="cleanup">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+            <span>Porządki</span>
+          </button>
+          <button class="nav-item" type="button" data-view="settings">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            <span>Ustawienia</span>
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <div id="mgr-status" class="mgr-status" aria-live="polite">
+            <span class="muted">Sprawdzanie menedżerów...</span>
+          </div>
+          <button id="quit-btn" class="nav-item quit" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+            <span>Zamknij KStore</span>
+          </button>
+        </div>
+      </nav>
+
+      <main id="main-view" class="content" tabindex="-1">
+        <div id="view-root" class="view-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <aside id="downloads-drawer" class="drawer hidden" aria-label="Panel zadań i pobierania">
+    <div class="drawer-head">
+      <h2>Zadania i pobieranie</h2>
+      <div class="drawer-actions">
+        <button id="tasks-clear" class="btn ghost small" type="button">Wyczyść zakończone</button>
+        <button id="drawer-close" class="icon-btn subtle" type="button" aria-label="Zamknij panel zadań">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="tasks-list" class="drawer-body"></div>
+  </aside>
+
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">Szczegóły</h2>
+        <button id="modal-close" class="icon-btn subtle" type="button" aria-label="Zamknij okno">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-foot" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

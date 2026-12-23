@@ -13,3 +13,5 @@ packaging/aur/src/
 packaging/aur-git/*.pkg.tar*
 packaging/aur-git/pkg/
 packaging/aur-git/src/
+windows/dist/
+windows/*.exe

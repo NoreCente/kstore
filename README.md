@@ -48,6 +48,14 @@ sudo apt install ./packaging/debian/kstore_7.4.0_*.deb
 
 Gotowy plik spec RPM: `packaging/fedora/kstore.spec` (oraz uniwersalny `install.sh`).
 
+### Windows 10 / 11
+
+Osobna edycja **KStore dla Windows** (pojedynczy plik `.exe` w Go z obsługą `winget`, `Scoop`, `Chocolatey`, GitHub Releases i zestawów startowych) znajduje się w katalogu [windows/](windows/README.md):
+
+```powershell
+irm https://raw.githubusercontent.com/RedPands2221/kstore/main/windows/install.ps1 | iex
+```
+
 ## Instalacja i aktualizacje przez `yay kstore` / `pacman` (bez konta AUR)
 
 Dodaje własne repozytorium `[kstore]` hostowane na GitHub Releases i instaluje pakiet (po tym działają
