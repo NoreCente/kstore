@@ -16,22 +16,32 @@ import (
 )
 
 type Settings struct {
-	Mode          string `json:"mode"`   // auto | dark | light
-	Preset        string `json:"preset"` // violet | ocean | emerald | amber | rose | nord | graphite
-	Accent        string `json:"accent"`
-	Notifications bool   `json:"notifications"`
-	AutoCheck     bool   `json:"autoCheck"`
-	ConfirmDelete bool   `json:"confirmDelete"`
+	Mode             string   `json:"mode"`   // auto | dark | light
+	Preset           string   `json:"preset"` // default | violet | emerald | amber | rose | nord | graphite
+	Accent           string   `json:"accent"`
+	BgStyle          string   `json:"bgStyle"`  // glass | tonal | solid
+	TabStyle         string   `json:"tabStyle"` // pill | underline | soft
+	WindowGradient   bool     `json:"windowGradient"`
+	SidebarCollapsed bool     `json:"sidebarCollapsed"`
+	Favorites        []string `json:"favorites"`
+	Notifications    bool     `json:"notifications"`
+	AutoCheck        bool     `json:"autoCheck"`
+	ConfirmDelete    bool     `json:"confirmDelete"`
 }
 
 func defaultSettings() Settings {
 	return Settings{
-		Mode:          "auto",
-		Preset:        "violet",
-		Accent:        "#6750a4",
-		Notifications: true,
-		AutoCheck:     true,
-		ConfirmDelete: true,
+		Mode:             "dark",
+		Preset:           "default",
+		Accent:           "#8bb2ff",
+		BgStyle:          "glass",
+		TabStyle:         "pill",
+		WindowGradient:   true,
+		SidebarCollapsed: false,
+		Favorites:        []string{},
+		Notifications:    true,
+		AutoCheck:        true,
+		ConfirmDelete:    true,
 	}
 }
 
@@ -46,10 +56,22 @@ func loadSettings() Settings {
 		_ = json.Unmarshal(b, &st)
 	}
 	if st.Mode == "" {
-		st.Mode = "auto"
+		st.Mode = "dark"
+	}
+	if st.Preset == "" {
+		st.Preset = "default"
 	}
 	if st.Accent == "" {
-		st.Accent = "#6750a4"
+		st.Accent = "#8bb2ff"
+	}
+	if st.BgStyle == "" {
+		st.BgStyle = "glass"
+	}
+	if st.TabStyle == "" {
+		st.TabStyle = "pill"
+	}
+	if st.Favorites == nil {
+		st.Favorites = []string{}
 	}
 	return st
 }
